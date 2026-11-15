@@ -1,0 +1,43 @@
+# Dependencies
+**/node_modules/
+
+# Environment Variables & Secrets (CRITICAL: Never commit these)
+.env
+.env.local
+.env.*.local
+
+# TypeScript Build Output
+# (Ignores the compiled JavaScript folders; adjust if your build folder has a different name)
+**/dist/
+**/build/
+**/out/
+
+# TypeScript Cache
+*.tsbuildinfo
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# OS Metadata
+.DS_Store
+Thumbs.db
+
+# Optional: Local Database Files (since you have a /db folder)
+# Ignore sqlite files or local data dumps if you store them inside the project
+*.sqlite
+*.db
+**/db/data/
