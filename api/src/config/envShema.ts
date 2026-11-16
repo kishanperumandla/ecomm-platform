@@ -10,6 +10,12 @@ const envSchema = z.object({
   DB_USERNAME: z.string().min(1),
   DB_NAME: z.string().min(1),
   DB_PASSWORD: z.string(), // Allows empty string "" for local trust auth
+
+  // PHASE 2: the minimum severity the logger will print.
+  // WHY it is in env: you want "debug" on your laptop and "info"/"warn" in production WITHOUT changing code.
+  // WHY .default("info"): existing .env files keep working; nobody is forced to add this variable.
+  // IF NOT HERE: the log level would be hard-coded, so you'd have to redeploy code to turn on debug logs during an incident.
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
 export function getEnv() {}

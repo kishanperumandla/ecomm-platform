@@ -1,24 +1,22 @@
 import { hash } from "bcrypt";
-import { isPgError } from "../../utils/errors.js";
 import * as userRepository from "../user/user.repository.js";
-import type { RegisterInputBody, RegisterInput } from "./auth.schemas.js";
-import { AppError } from "../../middlewares/app-errors/app.errors.js";
-AppError;
+import type { RegisterInputBody } from "./auth.schemas.js";
 
+// PHASE 1 (step 1.5): the service is now PURE business logic.
+//
+// REMOVED on purpose:
+//  - the try/catch around the insert: the repository already turns "duplicate email" into an AppError, and any other
+//    error should travel up untouched to the global handler. Express 5 forwards rejected promises automatically.
+//  - console.log("PRERROr", err): logging happens in ONE place (the global error handler), once per error, with
+//    secrets redacted. IF IT STAYED: every duplicate email would be logged twice and the raw pg error, containing the
+//    user's email, would be printed.
+//  - the stray `AppError;` statement: it did nothing and only kept an otherwise unused import alive.
 export async function register(registerInputbody: RegisterInputBody) {
-  try {
-    const { firstName, lastName, email, age, password } = registerInputbody;
-    const passwordHash = await hash(password, 12);
+  const { firstName, lastName, email, age, password } = registerInputbody;
 
-    const user = await userRepository.create({ firstName, lastName, email, age, passwordHash });
-    return user;
-  } catch (err) {
-    if (isPgError(err, "23505")) {
-      console.log("PRERROr:\n", err);
+  // 12 salt rounds: slow enough to make brute-forcing stolen hashes expensive.
+  // IF STORED PLAIN: a database leak would expose every user's real password.
+  const passwordHash = await hash(password, 12);
 
-      throw AppError.conflict("EMAIL_DUPLICATE", "an Account already exists with this email");
-    }
-
-    throw err;
-  }
+  return userRepository.create({ firstName, lastName, email, age, passwordHash });
 }
