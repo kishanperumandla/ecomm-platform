@@ -10,8 +10,13 @@
 import type { ErrorKind } from "../app-errors/app.errors.js";
 
 export const kindToHttpStatus: Record<ErrorKind, number> = {
-  INVALID: 400,
-  UNAUTHENTICATED: 401,
+  BAD_REQUEST: 400,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  UNPROCESSABLE_ENTITY: 422,
+  TOO_MANY_REQUESTS: 429,
+  INTERNAL_SERVER_ERROR: 500,
+  SERVICE_UNAVAILABLE: 503,
 };
