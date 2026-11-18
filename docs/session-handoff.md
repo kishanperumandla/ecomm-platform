@@ -1,0 +1,76 @@
+# Session handoff: read this first in a new chat
+
+Written for: a Claude session continuing this project with the owner (the owner is learning full-stack development).
+
+## How to work with the owner
+- **Do not write the implementation code.** The owner writes it to learn. For each step explain: what to build, why it
+  exists, what breaks if it is missing, how to verify. Review the code they paste. Short fragments, tables of expected
+  inputs and outputs, and SQL experiments are fine; whole files are not.
+- Exception: for SQL migration files the owner explicitly asked me to write them once. Ask before writing any file again.
+- The owner runs git (commit, push, PR) and the terminal commands (flyway, psql) themselves. Give commands, do not run
+  them. Mac terminal, zsh, Postgres 18.6 via Homebrew, Flyway 13.
+- Code in this repo is heavily commented (what, why, what breaks if missing). Keep that style when reviewing.
+- Treat the owner's email and project details as private.
+
+## Documents (all in `docs/`)
+| File | Purpose |
+|---|---|
+| `fullstack-implementation-plan.md` | The **reference** project plan (phases 0-8). Source of the target lifecycle. |
+| `current-project-roadmap.md` | The plan for THIS project: Stages 0-12, mapped to the reference. Follow it in order. |
+| `pg-error-handling-guide.md` | Postgres error mapping design, 20 scored scenarios, migration fixes S1-S10, confirmed decisions. |
+| `error-codes.md` | **Not created yet.** Roadmap step 0.5. A table of every API error `code`. |
+| `flyway.md` | How to create a timestamped migration file. |
+
+## The project
+- Monorepo: `api/` (Node + Express 5 + TypeScript, ESM, `pg`, zod, pino, bcrypt), `db/` (Flyway), `docs/`. No `web/` yet.
+- Domain: e-commerce (`users`, `products`, `orders`, `order_items`). Database `ecomm_db`, user `kishanpermand`.
+- Branch: `error-handle-revamp` (main branch is `main`).
+- Modules in `api/src/modules`: `auth`, `user` (singular), `orders`, `products`. Only register works end to end.
+- Existing strengths to keep: `AppError` with kinds, `kind -> status` table, global error handler (flat response
+  `{ code, message, details?, requestId }`), pino logger with redaction, request-id middleware, graceful shutdown,
+  pool error listener, zod-validated env. Files were renamed: `envSchema.ts`, `globalErrorHandler.ts`,
+  `auth.repository.ts` (check `git status`; some renames are not committed).
+
+## Decisions made (do not re-ask)
+1. Orders model: `orders` + `order_items` with a `unit_price` snapshot.
+2. DB errors: translate business-meaning codes in the **repository**, plus a **safety net in the global handler**
+   (infrastructure errors and a class fallback).
+3. DB down returns **503**.
+4. `users.age` required, 1 to 149 (DB check and zod must match).
+5. Keep ESM, `bcrypt`, folder name `user`, flat error shape.
+6. Constraint names stay Postgres-style (`users_email_key`, `orders_user_id_fkey`, `users_age_check`, ...), not `uq_/fk_/ck_`.
+7. Migrations use timestamp versions, in `db/migration/<table>/`, plus `db/migration/shared/` for the updated_at trigger.
+
+## Done so far
+- Old database dropped, `ecomm_db` recreated, five migrations applied with `flyway migrate`:
+  users, products, orders, order_items (in the `orders/` folder), updated_at trigger (in `shared/`).
+- Schema experiments run in psql. Confirmed: `23514` (`users_age_check`, `users_email_lowercase_check`,
+  `products_stock_quantity_check`), `23502` (has `err.column`, no constraint), `23503` (`orders_user_id_fkey`),
+  `22P02`, `22001` (no table/column/constraint), `42P01`, `23505` (`users_email_key`). Findings: Postgres reports only
+  the first violated constraint per statement; a literal `id = 99999999999` returns 0 rows (22003 appears only with a
+  typed parameter); `updated_at` trigger works.
+- Not yet tested (optional): deleting a product that has `order_items`, deleting a user with orders. There are leftover
+  test rows (`a@x.com` user, `Pen` product) to delete.
+
+## Next: roadmap Stage 0 and the error-handling code (guide Part 4)
+Current step is **Step 1**: tighten `isPgError` in `api/src/utils/errors.ts`:
+1. A real SQLSTATE matches `/^[0-9A-Z]{5}$/`; add that to `isPgError` (keep the optional `expectedCode` and the
+   `err is PgError` return type).
+2. Add `isNetworkError` for `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, `EPIPE`, `EHOSTUNREACH` (named constant).
+3. Add a message-based check for the two code-less pg errors: `timeout exceeded when trying to connect` and
+   `Connection terminated unexpectedly`.
+4. Verify with four inputs (pg code, network code, plain Error, non-Error).
+
+Then, in order: (2) `utils/pgErrors.ts` with `mapPgError`: specific rules, class fallback, constraint-to-code lookup
+table, per-operation context; (3) replace the inline `23505` block in `user.repository.ts`; (4) safety net in
+`globalErrorHandler.ts` with `pgCode` and `constraint` log fields; (5) pool timeouts in `db.ts`; (6) zod schemas matching
+the DB and `docs/error-codes.md`. Also fix in the same pass: `UserRow` uses `first_Name`/`last_Name` (wrong case), `id`
+should be a number, `UserRow` lacks `role`.
+
+Known open code issues (roadmap section 2.3): wrong `Request<RegisterInputBody>` generic in `auth.controllers.ts`,
+`package.json` lacks `build`/`start`/`typecheck`, `.env.example` out of date, `getEnv` stub and unused `SERVER_HOST`,
+`JWT_TOKEN` should become `JWT_SECRET` (min 32).
+
+## Suggested first message in the new chat
+"Read docs/session-handoff.md, docs/current-project-roadmap.md and docs/pg-error-handling-guide.md. I'm starting Step 1
+(isPgError). Here is my code: ..."

@@ -13,6 +13,7 @@ export const registerInputSchema = z
     lastName: z.string().trim().min(1, { error: "Last name is required" }),
     email: emailSchema,
     age: z.number().int().positive(),
+    role: z.enum(["customer", "admin"]),
     password: passwordSchema,
     confirmPassword: z.string(),
   })

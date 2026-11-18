@@ -134,7 +134,10 @@ Run `psql -U kishanpermand -d ecomm_db` and try these. Each is a live example of
 - Scenario 1 (`23514`): `UPDATE products SET stock_quantity = -1 WHERE id = 1;` or insert an order with `quantity = 0`.
 - Scenario 13 (`23502`): insert a user with `first_name = NULL`.
 - Scenario 12 (`22P02`): `SELECT * FROM orders WHERE id = 'abc';`
-- Scenario 11 (`22003`): `SELECT * FROM orders WHERE id = 99999999999;` and an insert with a `price` of `1000000000`.
+- Scenario 11 (`22003`): a **literal** `WHERE id = 99999999999` does NOT fail (Postgres compares it as bigint and returns
+  0 rows). The error only appears with a typed parameter, which is what the `pg` driver sends:
+  `PREPARE p(int) AS SELECT * FROM orders WHERE id = $1; EXECUTE p(99999999999);` Also try an insert with a `price` of
+  `1000000000`.
 - Scenario 8 (`22001`): insert a product with a 150-character `product_name`.
 - Scenario 10 (`42P01`): `SELECT * FROM nonexistent;`
 - Scenario 3: stop PostgreSQL (check your service name with `brew services list`), call any DB-backed endpoint, then

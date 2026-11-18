@@ -4,14 +4,14 @@ import { isPgError } from "../../utils/errors.js";
 import type { User, UserInputHashed, UserRow } from "./user.schemas.js";
 
 export async function create(userInput: UserInputHashed) {
-  const { firstName, lastName, email, age, passwordHash } = userInput;
+  const { firstName, lastName, email, age, role, passwordHash } = userInput;
 
   const queryText = `
-    INSERT INTO users(first_name, last_name,  email, age, password_hashed )
-    VALUES($1, $2, $3, $4, $5)
-    RETURNING id, first_name, last_name, email, age
+    INSERT INTO users(first_name, last_name,  email, age, role, password_hashed )
+    VALUES($1, $2, $3, $4, $5, $6)
+    RETURNING id, first_name, last_name, email, age, role
   `;
-  const values = [firstName, lastName, email, age, passwordHash];
+  const values = [firstName, lastName, email, age, role, passwordHash];
 
   // PHASE 1 (step 1.5): translate DATABASE errors into APPLICATION errors HERE, in the repository.
   // WHY HERE: only this layer knows what SQLSTATE "23505" and the constraint name "users_email_key" mean.
@@ -47,5 +47,12 @@ export async function create(userInput: UserInputHashed) {
 }
 
 function toUser(row: UserRow): User {
-  return { id: row.id, firstName: row.first_name, lastName: row.last_name, email: row.email, age: row.age };
+  return {
+    id: row.id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    email: row.email,
+    age: row.age,
+    role: row.role,
+  };
 }
