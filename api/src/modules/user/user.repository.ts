@@ -6,7 +6,7 @@ import type { User, UserInputHashed, UserRow } from "./user.schemas.js";
 export async function create(userInput: UserInputHashed) {
   const { firstName, lastName, email, age, passwordHash } = userInput;
 
-  const quryText = `
+  const queryText = `
     INSERT INTO users(first_name, last_name,  email, age, password_hashed )
     VALUES($1, $2, $3, $4, $5)
     RETURNING id, first_name, last_name, email, age
@@ -19,7 +19,7 @@ export async function create(userInput: UserInputHashed) {
   // IF NOT TRANSLATED HERE: pg details leak upward into business logic and the HTTP layer.
   let result;
   try {
-    result = await pool.query<UserRow>(quryText, values);
+    result = await pool.query<UserRow>(queryText, values);
   } catch (err) {
     // 23505 = unique_violation. We ALSO check the constraint name, because 23505 alone only says
     // "some unique constraint failed". If you later add `phone UNIQUE`, a duplicate phone would also be 23505 and
@@ -47,5 +47,5 @@ export async function create(userInput: UserInputHashed) {
 }
 
 function toUser(row: UserRow): User {
-  return { id: row.id, firstName: row.first_Name, lastName: row.last_Name, email: row.email, age: row.age };
+  return { id: row.id, firstName: row.first_name, lastName: row.last_name, email: row.email, age: row.age };
 }

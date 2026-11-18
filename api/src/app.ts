@@ -1,9 +1,14 @@
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import { authRoute } from "./modules/auth/auth.routes.js";
-import { globalErrorHanlder } from "./middlewares/error-handler/globalErrorHanlder.js";
+import { globalErrorHanlder } from "./middlewares/error-handler/globalErrorHandler.js";
 import { httpLogger } from "./middlewares/http-logger/httpLogger.js";
 import { AppError } from "./middlewares/app-errors/app.errors.js";
+import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
+import { pool } from "./db.js";
+import { env } from "./config/envSchema.js";
 
 const app = express();
 
@@ -11,8 +16,50 @@ const app = express();
 // Order matters: anything registered before this would run without a request id.
 app.use(httpLogger);
 
-app.use(express.json());
-// app.use(cors());
+app.disable("x-powered-by"); // don't advertise "Express" to scanners
+
+// MIDDLEWARE ORDER MATTERS: each request passes through these top to bottom.
+
+// Security headers (X-Content-Type-Options, HSTS, frame protection ...). One line, many protections.
+app.use(helmet());
+
+// CORS: which BROWSER origins may call us.
+//  - A single explicit origin instead of "*": the wildcard is forbidden together with cookies,
+//    and would let any website talk to the API with the user's session.
+//  - credentials: true lets the browser send/receive our httpOnly login cookie cross-origin.
+// (In development the Vite proxy makes requests same-origin, so CORS isn't even exercised;
+//  this is the safety net for when the web app is served from another origin.)
+app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
+
+// Parses JSON bodies into req.body. The size cap stops someone sending a 500 MB body to eat memory.
+app.use(express.json({ limit: "100kb" }));
+
+// Parses the Cookie header into req.cookies (needed by requireAuth to read the login cookie).
+// Without it, req.cookies is undefined and every protected route answers 401.
+app.use(cookieParser());
+
+app.use(
+  rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    limit: 100, // Limit each IP to 100 requests per window
+    standardHeaders: "draft-8", // Return rate limit info in the `RateLimit` header
+    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  }),
+);
+
+// Liveness/readiness probe for humans, load balancers and orchestrators. Kept OUTSIDE /api/v1
+// because infrastructure expects a stable URL that never changes with API versions.
+app.get("/health", async (_req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ status: "ok", db: "up" });
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ status: "error", db: "down" });
+  }
+});
+
+// API Routes
 
 app.use("/api/v1/auth", authRoute);
 

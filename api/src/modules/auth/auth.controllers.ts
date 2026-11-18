@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import * as authServices from "./auth.service.js";
 import { registerInputSchema, type RegisterInputBody } from "./auth.schemas.js";
 
-export async function registerUser(req: Request<RegisterInputBody>, res: Response) {
+export async function registerUser(req: Request, res: Response) {
   const data = registerInputSchema.parse(req.body);
   const user = await authServices.register(data);
 

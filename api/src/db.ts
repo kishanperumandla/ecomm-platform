@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 
 import { Pool } from "pg";
-import { env } from "./config/envShema.js";
+import { env } from "./config/envSchema.js";
 import { logger } from "./logger/logger.js";
 
 export const pool = new Pool({

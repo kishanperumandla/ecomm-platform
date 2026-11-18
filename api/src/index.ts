@@ -5,7 +5,7 @@
 //  - the operating system asking the process to stop (deploys, Ctrl+C, container stop).
 
 import app from "./app.js";
-import { env } from "./config/envShema.js";
+import { env } from "./config/envSchema.js";
 import { logger } from "./logger/logger.js";
 import { pool } from "./db.js";
 

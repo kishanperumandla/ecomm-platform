@@ -15,8 +15,8 @@ export type UserInputHashed = Omit<UserInput, "password"> & { passwordHash: stri
 
 export type UserRow = {
   id: string;
-  first_Name: string;
-  last_Name: string;
+  first_name: string;
+  last_name: string;
   email: string;
   age: number;
 };

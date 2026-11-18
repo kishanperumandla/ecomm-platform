@@ -7,7 +7,7 @@
 // or filtered by field (level, code, requestId), and there'd be no central place to stop secrets leaking into logs.
 
 import pino from "pino";
-import { env } from "../config/envShema.js";
+import { env } from "../config/envSchema.js";
 
 export const logger = pino({
   // Messages below this severity are dropped.

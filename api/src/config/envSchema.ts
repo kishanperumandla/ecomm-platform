@@ -4,6 +4,7 @@ import z from "zod";
 const envSchema = z.object({
   SERVER_HOST: z.string(), // Ensures a valid URL like http://localhost
   SERVER_PORT: z.coerce.number().int().positive().default(3003),
+  CORS_ORIGIN: z.url().default("http://localhost:3000"), // Ensures a valid URL like http://localhost:3000
   JWT_TOKEN: z.string().min(1, "JWT_TOKEN is required"),
   DB_HOST: z.string().min(1),
   DB_PORT: z.coerce.number().int().positive().default(5432),
@@ -18,8 +19,6 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
-export function getEnv() {}
-
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
@@ -29,16 +28,3 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
-
-// SERVER_HOST=http://localhost
-// SERVER_PORT=3003
-
-// # JWT
-// JWT_TOKEN=my-jwt-secret
-
-// # DB
-// DB_HOST=localhost
-// DB_PORT=5432
-// DB_USERNAME=kishanpermand
-// DB_NAME=ecomm_db
-// DB_PASSWORD=
