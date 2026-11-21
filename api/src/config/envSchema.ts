@@ -2,10 +2,14 @@ import "dotenv/config";
 import z from "zod";
 
 const envSchema = z.object({
-  SERVER_HOST: z.string(), // Ensures a valid URL like http://localhost
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"), // Ensures a valid URL like http://localhost
   SERVER_PORT: z.coerce.number().int().positive().default(3003),
   CORS_ORIGIN: z.url().default("http://localhost:3000"), // Ensures a valid URL like http://localhost:3000
-  JWT_TOKEN: z.string().min(1, "JWT_TOKEN is required"),
+  JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  JWT_EXPIRES_IN: z
+    .string()
+    .regex(/^\d+[smhd]$/, "Use a number plus s, m, h or d, e.g. 15m")
+    .default("15m"),
   DB_HOST: z.string().min(1),
   DB_PORT: z.coerce.number().int().positive().default(5432),
   DB_USERNAME: z.string().min(1),

@@ -1,11 +1,11 @@
 import z from "zod";
-import { emailSchema, passwordSchema } from "../auth/auth.schemas.js";
+import { ageSchema, emailSchema, passwordSchema } from "../auth/auth.schemas.js";
 
 export const userInputSchema = z.object({
   firstName: z.string().trim().min(1, { error: "First name is required" }),
   lastName: z.string().trim().min(1, { error: "Last name is required" }),
-  age: z.number().int().positive(),
-  role: z.enum(["user", "admin"]),
+  age: ageSchema,
+  role: z.enum(["customer", "admin"]),
   email: emailSchema,
   password: passwordSchema,
 });
@@ -14,20 +14,22 @@ export type UserInput = z.infer<typeof userInputSchema>;
 
 export type UserInputHashed = Omit<UserInput, "password"> & { passwordHash: string };
 
+export type UserRole = "customer" | "admin";
+
 export type UserRow = {
-  id: string;
+  id: number;
   first_name: string;
   last_name: string;
   email: string;
   age: number;
-  role: "customer" | "admin";
+  role: UserRole;
 };
 
 export type User = {
-  id: string;
+  id: number;
   firstName: string;
   lastName: string;
   email: string;
   age: number;
-  role: "customer" | "admin";
+  role: UserRole;
 };

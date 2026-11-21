@@ -12,11 +12,11 @@ import type { RegisterInputBody } from "./auth.schemas.js";
 //    user's email, would be printed.
 //  - the stray `AppError;` statement: it did nothing and only kept an otherwise unused import alive.
 export async function register(registerInputbody: RegisterInputBody) {
-  const { firstName, lastName, email, age, password } = registerInputbody;
+  const { firstName, lastName, email, age, role, password } = registerInputbody;
 
   // 12 salt rounds: slow enough to make brute-forcing stolen hashes expensive.
   // IF STORED PLAIN: a database leak would expose every user's real password.
   const passwordHash = await hash(password, 12);
 
-  return userRepository.create({ firstName, lastName, email, age, passwordHash });
+  return userRepository.create({ firstName, lastName, email, age, role, passwordHash });
 }
