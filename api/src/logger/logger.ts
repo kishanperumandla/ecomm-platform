@@ -9,6 +9,12 @@
 import pino from "pino";
 import { env } from "../config/envSchema.js";
 
+// One named boolean so the "is this my laptop?" decision is made in exactly one place and read by name below.
+// WHY only "development" and not "anything except production": `test` runs (Vitest) should stay plain JSON/quiet, and a
+//      mistyped NODE_ENV is already rejected at startup by envSchema.ts, so this value is trustworthy.
+// IF OMITTED: you'd repeat `env.NODE_ENV === "development"` in several places and one copy would eventually be wrong.
+const isDevelopment = env.NODE_ENV === "development";
+
 export const logger = pino({
   // Messages below this severity are dropped.
   // WHY: keeps production logs small and cheap. IF OMITTED: pino defaults to "info" and you can't tune it per environment.
@@ -25,9 +31,10 @@ export const logger = pino({
 
   // Prints level as a word ("info") instead of a number (30).
   // WHY: readable in raw logs, and works with tools that expect the word. IF OMITTED: you'd see "level":30.
-  formatters: {
-    level: (label) => ({ level: label }),
-  },
+  // SKIPPED IN DEVELOPMENT ({}): pino-pretty colours and labels the level itself and expects pino's default NUMERIC level.
+  //      IF WE KEPT THE WORD FORMATTER IN DEVELOPMENT: pretty output may show the level wrongly (or without colour).
+  // In production the word formatter stays, so the JSON that log platforms receive is unchanged.
+  formatters: isDevelopment ? {} : { level: (label) => ({ level: label }) },
 
   // THE SAFETY NET. Any value found at these paths is replaced with "[Redacted]" before it is written.
   // WHY: even if a developer logs a whole object by accident, secrets never reach the logs
@@ -50,4 +57,30 @@ export const logger = pino({
     ],
     censor: "[Redacted]",
   },
+
+  // PRETTY PRINTING, development only. In every other environment this whole block is absent, so pino writes plain
+  // compact JSON lines to stdout (what Docker and log platforms expect).
+  // WHY the conditional spread `...(cond ? {...} : {})`: it adds the `transport` key only when needed. Writing
+  //      `transport: undefined` would be rejected by `exactOptionalPropertyTypes` in tsconfig.
+  // IF PRETTY WERE ALWAYS ON: production would load pino-pretty, which is a devDependency and is NOT installed there,
+  //      so the app would crash at startup; and logs would no longer be machine-readable JSON.
+  ...(isDevelopment
+    ? {
+        // A transport runs the printer in a separate worker thread, so formatting never slows down request handling.
+        // Redaction (above) still runs BEFORE the line reaches the printer, so secrets are never shown here either.
+        transport: {
+          // The package that turns JSON lines into readable text. IF OMITTED: pino has no transport to load.
+          target: "pino-pretty",
+          options: {
+            // Coloured level names (INFO yellow-green, ERROR red). IF OMITTED: everything is one colour and harder to scan.
+            colorize: true,
+            // "SYS:HH:MM:ss" = your LOCAL clock as 09:42:17. IF OMITTED: you see long UTC ISO timestamps and must convert them.
+            translateTime: "SYS:HH:MM:ss",
+            // Hide fields that are identical on every line on a laptop (process id, machine name, our "api" label).
+            // IF OMITTED: each entry is cluttered with three lines of values you already know.
+            ignore: "pid,hostname,service",
+          },
+        },
+      }
+    : {}),
 });

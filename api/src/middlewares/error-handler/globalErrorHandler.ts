@@ -99,7 +99,7 @@ function levelFor(status: number): "error" | "warn" | "info" {
 // The signature MUST have exactly 4 parameters: Express recognises an error handler by `function.length === 4`.
 // `_req` has an underscore only to say "unused"; it must still exist so `res` and `next` sit in the right positions.
 // `req` is used now (for the request id and request-scoped logger), so it has no underscore.
-export function globalErrorHanlder(err: unknown, req: Request, res: Response, next: NextFunction) {
+export function globalErrorHandler(err: unknown, req: Request, res: Response, next: NextFunction) {
   // If a response is already partly sent we cannot send a new one. Delegate to Express' default handler, which
   // closes the connection safely. IF REMOVED: trying to send a second response throws "headers already sent".
   if (res.headersSent) {

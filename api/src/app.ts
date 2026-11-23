@@ -2,11 +2,11 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import { authRoute } from "./modules/auth/auth.routes.js";
-import { globalErrorHanlder } from "./middlewares/error-handler/globalErrorHandler.js";
+import { globalErrorHandler } from "./middlewares/error-handler/globalErrorHandler.js";
 import { httpLogger } from "./middlewares/http-logger/httpLogger.js";
 import { AppError } from "./middlewares/app-errors/app.errors.js";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
+import { generalLimiter } from "./middlewares/rate-limit/rateLimiters.js";
 import { pool } from "./db.js";
 import { env } from "./config/envSchema.js";
 
@@ -38,23 +38,16 @@ app.use(express.json({ limit: "100kb" }));
 // Without it, req.cookies is undefined and every protected route answers 401.
 app.use(cookieParser());
 
-app.use(
-  rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    limit: 100, // Limit each IP to 100 requests per window
-    standardHeaders: "draft-8", // Return rate limit info in the `RateLimit` header
-    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
-  }),
-);
+app.use(generalLimiter);
 
 // Liveness/readiness probe for humans, load balancers and orchestrators. Kept OUTSIDE /api/v1
 // because infrastructure expects a stable URL that never changes with API versions.
-app.get("/health", async (_req, res) => {
+app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
     res.json({ status: "ok", db: "up" });
   } catch (err) {
-    console.error(err);
+    req.log.error({ err }, "Health check failed: database is unreachable");
     res.status(503).json({ status: "error", db: "down" });
   }
 });
@@ -73,6 +66,6 @@ app.use((req, _res, next) => {
 
 // Error handler MUST be last: Express only forwards errors to handlers registered after the code that failed.
 // IF REGISTERED EARLIER: it would never see errors from the routes below it.
-app.use(globalErrorHanlder);
+app.use(globalErrorHandler);
 
 export default app;
