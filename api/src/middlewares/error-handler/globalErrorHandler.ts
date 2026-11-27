@@ -10,7 +10,8 @@ import { ZodError } from "zod";
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../app-errors/app.errors.js";
 import { kindToHttpStatus } from "./http-status.js";
-import { isPgError } from "../../utils/errors.js";
+import { isNetworkError, isPgError } from "../../utils/errors.js";
+import { mapPgError } from "../../utils/pgErrors.js";
 
 // The single internal shape every error is converted into before we log and respond.
 type NormalizedError = {
@@ -80,6 +81,9 @@ function describeCause(cause: unknown) {
   if (isPgError(cause)) {
     return { pgCode: cause.code, constraint: cause.constraint, table: cause.table };
   }
+  // Network errors (ECONNREFUSED ...) have no SQLSTATE but their `code` is exactly what you search for during an outage.
+  // IF OMITTED: a 503 caused by "connection refused" logs only a generic name and message, so you can't filter by code.
+  if (isNetworkError(cause)) return { name: cause.name, code: cause.code, message: cause.message };
   if (cause instanceof Error) return { name: cause.name, message: cause.message };
   return { value: String(cause) };
 }
@@ -107,7 +111,17 @@ export function globalErrorHandler(err: unknown, req: Request, res: Response, ne
     return;
   }
 
-  const normalized = normalize(err);
+  // SAFETY NET for database errors. A repository translates the errors it understands (with context, e.g. "create").
+  // Anything it did not translate (a repository that forgot, a pool timeout, the database going down, a deadlock) arrives
+  // here as a RAW pg/network error. mapPgError (no context) turns it into an AppError, e.g. a 503 for "database down".
+  //  - Already an AppError: leave it alone (a repository already chose its meaning).
+  //  - mapPgError returns undefined: keep the original, so normalize() falls through to the generic 500 as before.
+  // IF OMITTED: every database error a repository did not catch becomes "500 Something went wrong", even a plain outage
+  //      that should be a 503 telling the client to retry.
+  const known = err instanceof AppError ? err : (mapPgError(err) ?? err);
+
+  // From here on we use `known` (not `err`) so the response AND the log describe the same, translated error.
+  const normalized = normalize(known);
   const level = levelFor(normalized.status);
 
   // STEP 2: LOG ONCE. `req.log` is the pino-http child logger: every line it writes automatically carries this
@@ -116,14 +130,23 @@ export function globalErrorHandler(err: unknown, req: Request, res: Response, ne
     status: normalized.status,
     code: normalized.code,
   };
-  if (err instanceof AppError) {
+  if (known instanceof AppError) {
     // Expected error: a short summary of the cause is enough. No stack trace (it's normal business behaviour).
-    logFields.cause = describeCause(err.cause);
+    logFields.cause = describeCause(known.cause);
+  }
+  if (isPgError(known)) {
+    // A RAW pg error that no rule translated (e.g. 42P01 "table does not exist" after a bad deploy) reaches this point as a
+    // generic 500. Put its SQLSTATE and constraint in SEARCHABLE fields. We deliberately do NOT copy `detail`
+    // (it contains row values such as the user's email).
+    // IF OMITTED: you'd have to dig through the serialized error to find out WHICH database error caused the 500.
+    logFields.pgCode = known.code;
+    logFields.constraint = known.constraint;
   }
   if (level === "error") {
     // Unexpected error: log the FULL error including stack so a developer can find the bug.
     // `err` is the key pino's error serializer recognises. Redaction in logger.ts strips `err.detail`.
-    logFields.err = err;
+    // For a translated error this is the AppError; its `cause` still holds the original pg/network error.
+    logFields.err = known;
   }
   req.log[level](logFields, normalized.message);
 
