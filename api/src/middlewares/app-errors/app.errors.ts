@@ -23,7 +23,9 @@ export type ErrorKind =
   | "UNPROCESSABLE_ENTITY" // 422 - well-formed request, but breaks a business rule (e.g. "age must be 18+")
   | "TOO_MANY_REQUESTS" // 429 - rate limit exceeded
   | "INTERNAL_SERVER_ERROR" // 500 - an internal failure we detected and report deliberately
-  | "SERVICE_UNAVAILABLE"; // 503 - a dependency we need (DB, payment provider) is down
+  | "SERVICE_UNAVAILABLE" // 503 - a dependency we need (DB, payment provider) is down
+  | "BAD_GATEWAY" // 502 - an external service answered with something we cannot use (its own 5xx, garbage response)
+  | "GATEWAY_TIMEOUT"; // 504 - an external service did not answer in time (for payments: the outcome may be UNKNOWN)
 
 // Optional extras every factory accepts.
 //  - details: client-SAFE information (e.g. which field is wrong). It IS sent to the client.
@@ -104,5 +106,15 @@ export class AppError extends Error {
   // 503: something we depend on (database, third-party API) is unavailable right now.
   static serviceUnavailable(code: string, message: string, opts: AppErrorOptions = {}) {
     return new AppError("SERVICE_UNAVAILABLE", code, message, opts.details, opts.cause);
+  }
+
+  // 502: an external service replied, but with an error or response we cannot use (used by src/integrations/ adapters).
+  static badGateway(code: string, message: string, opts: AppErrorOptions = {}) {
+    return new AppError("BAD_GATEWAY", code, message, opts.details, opts.cause);
+  }
+
+  // 504: an external service did not reply in time (used by src/integrations/ adapters).
+  static gatewayTimeout(code: string, message: string, opts: AppErrorOptions = {}) {
+    return new AppError("GATEWAY_TIMEOUT", code, message, opts.details, opts.cause);
   }
 }

@@ -6,6 +6,7 @@
 // HOW IT IS USED
 //   - Repositories call it with the operation they were doing:  throw mapPgError(err, { operation: "create" }) ?? err;
 //   - The global error handler calls it WITHOUT context as a safety net for anything a repository did not translate.
+//   - It handles only errors where Postgres ANSWERED. "Database unreachable / unavailable" is utils/transportErrors.ts.
 //
 // RULES THAT NEVER CHANGE
 //   - Messages are FIXED, client-safe text. We never copy `err.message` or `err.detail` to the client: they contain
@@ -14,7 +15,7 @@
 //   - `undefined` means "I don't translate this": the caller rethrows the original and the handler's generic 500 applies.
 
 import { AppError, type ErrorKind } from "../middlewares/app-errors/app.errors.js";
-import { isNetworkError, isPgConnectionMessageError, isPgError, type PgError } from "./errors.js";
+import { isPgError, type PgError } from "./errors.js";
 
 // What the repository was doing. The SAME SQLSTATE can mean different things depending on it:
 // 23503 on an INSERT = "the thing you referenced doesn't exist"; on a DELETE = "something still uses this".
@@ -68,25 +69,13 @@ function fromRule(rule: ConstraintRule, cause: PgError): AppError {
   return new AppError(rule.kind, rule.code, rule.message, rule.field ? [{ field: rule.field }] : undefined, cause);
 }
 
-// The 503 used for "the database is not usable right now". Shared by the infrastructure check and the class fallback.
-// Fixed message: the driver's own text can contain host names and ports.
-function databaseUnavailable(cause: unknown): AppError {
-  return AppError.serviceUnavailable("SERVICE_UNAVAILABLE", "Service temporarily unavailable. Please try again.", {
-    cause,
-  });
-}
-
 export function mapPgError(err: unknown, context: PgContext = {}): AppError | undefined {
-  // 1) We could not reach the database at all (connection refused, pool timeout, dropped connection).
-  // FIRST on purpose: these errors have no SQLSTATE, so isPgError below would reject them.
-  // IF OMITTED OR LATER: a database outage skips every rule and becomes a generic 500.
-  if (isNetworkError(err) || isPgConnectionMessageError(err)) return databaseUnavailable(err);
-
-  // 2) Not a Postgres error (a TypeError, a string ...): not ours to translate.
+  // 1) Not a Postgres error (a TypeError, a string, an AppError, a network error ...): not ours to translate.
+  // Outages (connection refused, pool timeout, deadlock ...) are NOT handled here, see utils/transportErrors.ts.
   // IF OMITTED: a programming mistake would be misreported as a database problem.
   if (!isPgError(err)) return undefined;
 
-  // 3) SPECIFIC RULES: codes where we know the exact business meaning.
+  // 2) SPECIFIC RULES: codes where we know the exact business meaning.
   switch (err.code) {
     // 23505 unique_violation / 23514 check_violation: the constraint NAME says what was violated.
     case "23505": {
@@ -128,14 +117,6 @@ export function mapPgError(err: unknown, context: PgContext = {}): AppError | un
     // 23 = any other integrity violation we did not list.
     case "23":
       return AppError.conflict("CONSTRAINT_VIOLATION", "This value conflicts with existing data", { cause: err });
-    // 08 connection, 40 deadlock/serialization (retryable), 53 out of resources (too many connections),
-    // 57 operator intervention (shutdown, cancelled query), 58 system error: the DATABASE is unavailable, not the user's fault.
-    case "08":
-    case "40":
-    case "53":
-    case "57":
-    case "58":
-      return databaseUnavailable(err);
     // 28 wrong password, 3D missing database, 42 missing table/column/syntax error, 25 bad transaction state:
     // bugs or ops problems. They stay generic 500s (and are logged), and must NEVER tell the user about our tables.
     default:

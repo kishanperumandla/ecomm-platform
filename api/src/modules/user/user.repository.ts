@@ -21,14 +21,16 @@ export async function create(userInput: UserInputHashed) {
   try {
     result = await pool.query<UserRow>(queryText, values);
   } catch (err) {
-    // mapPgError (utils/pgErrors.ts) now holds ALL the database-error rules: the constraint-name table (users_email_key
-    // -> EMAIL_DUPLICATE with details [{ field: "email" }]), foreign keys, bad values, and "database unreachable" -> 503.
+    // mapPgError (utils/pgErrors.ts) holds the rules for errors where Postgres ANSWERED: the constraint-name table
+    // (users_email_key -> EMAIL_DUPLICATE with details [{ field: "email" }]), foreign keys, bad values.
+    // "Database unreachable" is NOT handled here: it is not tied to this operation, so the global handler turns it into
+    // a 503 (utils/transportErrors.ts) when this repository rethrows it unchanged.
     // The constraint-name check we used to do inline lives in that table, so a new UNIQUE constraint is never
     // mistaken for "email taken".
     // `{ operation: "create" }` tells it we were inserting, which matters for foreign-key errors.
     // `?? err`: when mapPgError returns undefined ("not mine", or a bug like a NOT NULL violation) we rethrow the
     //      ORIGINAL error unchanged and the global handler answers with a generic 500 and logs the real cause.
-    // IF WE JUST `throw err`: duplicate emails, bad values and outages would all become a generic 500.
+    // IF WE JUST `throw err`: duplicate emails and bad values would all become a generic 500.
     // IF WE SWALLOWED IT OR ALWAYS THREW A FIXED AppError: real bugs and outages would look like "email already exists".
     throw mapPgError(err, { operation: "create" }) ?? err;
   }

@@ -3,6 +3,9 @@
 //   isNetworkError             -> we could not reach the database at all (ECONNREFUSED ...)
 //   isPgConnectionMessageError -> two `pg` library errors that have a message but NO code (pool timeout, dropped connection)
 //
+// SHARED: isNetworkError is about the Node/OS socket, not about Postgres, so any adapter (database, and later the
+//         payment/email adapters in src/integrations/) reuses it AFTER unwrapping its own SDK's error wrapper.
+//
 // WHY three separate checks: the next layer (mapPgError) treats "the database refused your data" (usually a 4xx)
 //      differently from "we can't reach the database" (a 503). If they were mixed, an outage could be reported to the
 //      user as their own mistake, or the reverse.

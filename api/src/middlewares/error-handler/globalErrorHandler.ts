@@ -12,6 +12,7 @@ import { AppError } from "../app-errors/app.errors.js";
 import { kindToHttpStatus } from "./http-status.js";
 import { isNetworkError, isPgError } from "../../utils/errors.js";
 import { mapPgError } from "../../utils/pgErrors.js";
+import { mapTransportError } from "../../utils/transportErrors.js";
 
 // The single internal shape every error is converted into before we log and respond.
 type NormalizedError = {
@@ -112,13 +113,17 @@ export function globalErrorHandler(err: unknown, req: Request, res: Response, ne
   }
 
   // SAFETY NET for database errors. A repository translates the errors it understands (with context, e.g. "create").
-  // Anything it did not translate (a repository that forgot, a pool timeout, the database going down, a deadlock) arrives
-  // here as a RAW pg/network error. mapPgError (no context) turns it into an AppError, e.g. a 503 for "database down".
-  //  - Already an AppError: leave it alone (a repository already chose its meaning).
-  //  - mapPgError returns undefined: keep the original, so normalize() falls through to the generic 500 as before.
+  // Anything it did not translate arrives here as a RAW pg/network error:
+  //  - mapTransportError: the database could not answer (pool timeout, connection refused, deadlock, shutdown) -> 503.
+  //    Checked FIRST because these errors have no SQLSTATE, so mapPgError would ignore them.
+  //  - mapPgError (no context): the database answered and refused the data (constraint, bad value) -> 4xx.
+  //  - Already an AppError: leave it alone (a repository or integration adapter already chose its meaning).
+  //    FUTURE: payment/email adapters in src/integrations/ throw AppErrors themselves, so this handler never learns about
+  //    Stripe or SMTP. Do NOT add provider-specific checks here.
+  //  - Both return undefined: keep the original, so normalize() falls through to the generic 500 (a bug, logged loudly).
   // IF OMITTED: every database error a repository did not catch becomes "500 Something went wrong", even a plain outage
   //      that should be a 503 telling the client to retry.
-  const known = err instanceof AppError ? err : (mapPgError(err) ?? err);
+  const known = err instanceof AppError ? err : (mapTransportError(err) ?? mapPgError(err) ?? err);
 
   // From here on we use `known` (not `err`) so the response AND the log describe the same, translated error.
   const normalized = normalize(known);
