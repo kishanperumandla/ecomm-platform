@@ -12,6 +12,8 @@ import { logger } from "./logger/logger.js";
 // The two translators the wrapper below applies. db.ts imports from utils/, so utils/ must NEVER import db.ts (a cycle).
 import { mapTransportError } from "./utils/transportErrors.js";
 import { mapPgError, type PgContext } from "./utils/pgErrors.js";
+// Needed to build the fallback error below. IF MISSING: the file does not compile (AppError is not defined).
+import { AppError } from "./middlewares/app-errors/app.errors.js";
 
 export const pool = new Pool({
   host: env.DB_HOST,
@@ -58,9 +60,23 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
     // 1) mapTransportError FIRST: outages (connection refused, pool timeout, deadlock) have no SQLSTATE, so mapPgError
     //    would ignore them. IF SECOND OR OMITTED: a database outage skips every rule and becomes a generic 500.
     // 2) mapPgError: the database ANSWERED and refused the data (duplicate email, bad value). Gets the repository's context.
-    // 3) `?? err`: neither translator recognised it (a bug, e.g. 42P01 missing table): rethrow the ORIGINAL error so the
-    //    global handler answers a generic 500 and logs the real cause. IF WE ALWAYS THREW A FIXED AppError: bugs would
-    //    be disguised as user mistakes or outages and nobody would investigate.
-    throw mapTransportError(err) ?? mapPgError(err, context) ?? err;
+    // `translated` is a named variable so "a translator recognised it" and "nothing did" are two clearly separate paths.
+    const translated = mapTransportError(err) ?? mapPgError(err, context);
+    // Recognised: throw the translated AppError as it is (409 duplicate email, 503 outage ...).
+    // IF THIS LINE WERE MISSING: execution would fall to the 500 below and every translated error would become a 500.
+    if (translated) throw translated;
+
+    // 3) Nothing recognised it: a bug (missing table 42P01, NOT NULL violation 23502, a TypeError ...). We still wrap it
+    //    in an AppError, instead of rethrowing the raw error, so the handler logs it through its ONE AppError path.
+    //    - code/message match the handler's own generic 500, so the client sees exactly the same response as before.
+    //      IF DIFFERENT: the frontend would meet a new error shape for unknown bugs.
+    //    - `cause: err` keeps the original error for the log. IF OMITTED: the real reason for the 500 is lost.
+    //    - `logContext: { dependency }` says WHICH system failed. IF OMITTED: you cannot filter logs by dependency.
+    // IF WE RETHROW THE RAW ERROR (`?? err`): the handler needs a pg-specific `isPgError` branch to log its SQLSTATE, and
+    //      every future adapter would need its own such branch.
+    throw AppError.internal("INTERNAL_SERVER_ERROR", "Something went wrong", {
+      cause: err,
+      logContext: { dependency: "postgres" },
+    });
   }
 }

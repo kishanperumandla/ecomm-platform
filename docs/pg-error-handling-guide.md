@@ -104,14 +104,28 @@ rule.
 
 ### 2.2 Where the mapping runs
 
-- **Repository (context-aware):** the repository knows the operation, so it translates business-meaningful codes
-  (`23505`, `23503`, `23514`) into specific `AppError`s. You already do this correctly for `23505`.
-- **Global handler (safety net):** before the final generic 500, check "is this a pg or network error?" and apply the
-  class fallback. This covers infrastructure errors (DB down, deadlock, timeouts), which have no operation context, and
-  covers a repository that forgot to translate.
-- Always keep `cause: err` on the `AppError` so the original pg error reaches the logs but never the client.
-- Add `pgCode` and `constraint` as explicit log fields (your `describeCause` already does this for `AppError`s). Raw
-  pg errors that reach the handler currently log the whole error without a searchable `pgCode` field.
+**Current design (supersedes the earlier "repository plus global-handler safety net" idea).** Each failure is translated
+in exactly ONE place: the client that talks to the system. For the database that client is `query()` in `api/src/db.ts`;
+repositories no longer have a `try/catch`.
+
+- **`query(text, values, { operation })` in `db.ts`** wraps `pool.query` and translates, in this order:
+  1. `mapTransportError` (`utils/transportErrors.ts`): no usable answer (network codes, pool timeout, SQLSTATE classes
+     `08/40/53/57/58`) becomes a 503. First, because these errors have no SQLSTATE.
+  2. `mapPgError` (`utils/pgErrors.ts`): Postgres answered and refused the data (`23505`, `23503`, `23514`, class `22`/`23`)
+     becomes a 4xx. It gets the repository's `operation`, because the same code means different things per operation.
+  3. Neither recognised it (a bug such as `42P01`, `23502`, a `TypeError`): wrapped as
+     `AppError.internal("INTERNAL_SERVER_ERROR", ..., { cause, logContext: { dependency: "postgres" } })`. The client sees
+     the same generic 500 as before; the log keeps the raw error as `cause`.
+- **Repositories** only pass the operation. They never inspect pg errors.
+- **Global handler** knows no provider. `AppError` passes through; `mapTransportError` stays only as a last-resort net
+  for a raw network error that skipped a client wrapper (for example a future `pool.connect()` transaction).
+- Always keep `cause: err` on the `AppError` so the original error reaches the logs but never the client.
+- **Log fields:** for an `AppError` the handler logs `cause` (via `describeCause`: `pgCode`, `constraint`, `table`, never
+  `detail`) and `context` (the `logContext`). Search `cause.pgCode`, not a top-level `pgCode`.
+- **Future services (payments, mail):** same rule. One adapter per system under `api/src/integrations/` translates that
+  system's errors (provider codes, plus transport errors via the shared `mapTransportError`) into `AppError`, wraps what it
+  cannot classify, and sets `logContext`. See `api/src/integrations/README.md`. Never add provider checks to the handler.
+- New error kinds for upstream systems: `BAD_GATEWAY` (502) and `GATEWAY_TIMEOUT` (504).
 
 ### 2.3 Related changes elsewhere (not in the mapper, but part of the same story)
 

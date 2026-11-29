@@ -135,15 +135,15 @@ export function globalErrorHandler(err: unknown, req: Request, res: Response, ne
   };
   if (known instanceof AppError) {
     // Expected error: a short summary of the cause is enough. No stack trace (it's normal business behaviour).
+    // For an untranslated database bug (e.g. 42P01 after a bad deploy), query() wrapped the raw error as the `cause`, so this
+    // line also logs its pgCode/constraint/table (describeCause drops `detail`, which holds row values like the email).
+    // That is why there is NO separate `isPgError(known)` branch here any more: it could never match, since every
+    // database error reaches this point as an AppError.
     logFields.cause = describeCause(known.cause);
-  }
-  if (isPgError(known)) {
-    // A RAW pg error that no rule translated (e.g. 42P01 "table does not exist" after a bad deploy) reaches this point as a
-    // generic 500. Put its SQLSTATE and constraint in SEARCHABLE fields. We deliberately do NOT copy `detail`
-    // (it contains row values such as the user's email).
-    // IF OMITTED: you'd have to dig through the serialized error to find out WHICH database error caused the 500.
-    logFields.pgCode = known.code;
-    logFields.constraint = known.constraint;
+    // Safe facts the adapter attached (e.g. { dependency: "postgres" }). Nested under `context`, not spread into the top
+    // level, so a provider field can never overwrite `status` or `code`.
+    // IF THIS LINE WERE MISSING: logContext would be set but never appear in the logs.
+    if (known.logContext) logFields.context = known.logContext;
   }
   if (level === "error") {
     // Unexpected error: log the FULL error including stack so a developer can find the bug.

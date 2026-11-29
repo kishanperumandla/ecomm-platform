@@ -33,8 +33,10 @@ Written for: a Claude session continuing this project with the owner (the owner 
 
 ## Decisions made (do not re-ask)
 1. Orders model: `orders` + `order_items` with a `unit_price` snapshot.
-2. DB errors: translate business-meaning codes in the **repository**, plus a **safety net in the global handler**
-   (infrastructure errors and a class fallback).
+2. DB errors: translated in ONE place, the `query()` wrapper in `api/src/db.ts` (`mapTransportError` then `mapPgError`,
+   unknown errors wrapped as an internal `AppError` with `cause` and `logContext`). Repositories have no `try/catch`; the
+   global handler keeps only a transport-error net. External services follow the same rule via `api/src/integrations/`.
+   Details: `pg-error-handling-guide.md` section 2.2. (Supersedes the earlier "repository plus handler safety net".)
 3. DB down returns **503**.
 4. `users.age` required, 1 to 149 (DB check and zod must match).
 5. Keep ESM, `bcrypt`, folder name `user`, flat error shape.
@@ -51,6 +53,9 @@ Written for: a Claude session continuing this project with the owner (the owner 
   typed parameter); `updated_at` trigger works.
 - Not yet tested (optional): deleting a product that has `order_items`, deleting a user with orders. There are leftover
   test rows (`a@x.com` user, `Pen` product) to delete.
+
+> Status note: steps 1 to 4 below (isPgError, `mapPgError`, repository, handler) and the pool timeouts are implemented, and
+> the design has since moved to the `query()` wrapper (decision 2). The list below is kept as the original plan.
 
 ## Next: roadmap Stage 0 and the error-handling code (guide Part 4)
 Current step is **Step 1**: tighten `isPgError` in `api/src/utils/errors.ts`:

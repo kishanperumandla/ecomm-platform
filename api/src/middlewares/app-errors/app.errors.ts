@@ -32,9 +32,14 @@ export type ErrorKind =
 //  - cause:   the ORIGINAL error (e.g. the raw pg error). It is NEVER sent to the client, only logged.
 // WHY two separate fields: it keeps "what the user may see" apart from "what only developers may see".
 // IF MERGED: you'd either leak the raw database error to clients or lose it and be unable to debug.
+//  - logContext: extra SAFE facts for the log only, e.g. { dependency: "postgres" } or later { provider: "stripe",
+//                providerCode: "card_declined" }. NEVER sent to the client, and never put secrets or card data in it.
+//    WHY a free-form Record: every provider has different fields, and the global handler must not need to know them.
+//    IF OMITTED: the only way to log provider details is an `isStripeError`-style branch per provider in the handler.
 export type AppErrorOptions = {
   details?: unknown;
   cause?: unknown;
+  logContext?: Record<string, unknown>;
 };
 
 export class AppError extends Error {
@@ -50,6 +55,10 @@ export class AppError extends Error {
     public readonly details?: unknown,
     // Original error, kept for logging only. Stored through the built-in Error `cause` mechanism (see super call).
     cause?: unknown,
+    // Log-only context (see AppErrorOptions). `readonly` + `public` so the handler can read `known.logContext`.
+    // The explicit `| undefined` is required by `exactOptionalPropertyTypes`: the factories pass `opts.logContext`, which can
+    // be undefined. IF IT WERE MISSING: every factory call fails to compile.
+    public readonly logContext?: Record<string, unknown> | undefined,
   ) {
     // Passing `cause` to super() puts it on `this.cause`, the standard JS place for "the error that caused this one".
     // We only pass the options object when a cause exists, because `exactOptionalPropertyTypes` is on in tsconfig.
@@ -61,60 +70,62 @@ export class AppError extends Error {
 
   // The factories below build the object from options; each one fixes the `kind` so callers can't pick a wrong one.
   // `opts = {}` means callers can omit the third argument entirely.
+  // EVERY factory passes `opts.logContext` as the last argument. IF ONE FORGOT IT: the context the caller supplied would be
+  // silently dropped and never reach the log.
 
   // 400: the client sent something unacceptable that is not a Zod validation failure.
   static badRequest(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("BAD_REQUEST", code, message, opts.details, opts.cause);
+    return new AppError("BAD_REQUEST", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 401: missing or invalid credentials ("who are you?").
   static unAuthorised(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("UNAUTHORIZED", code, message, opts.details, opts.cause);
+    return new AppError("UNAUTHORIZED", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 403: credentials are fine, but this user may not do this ("I know who you are, and no").
   static forbidden(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("FORBIDDEN", code, message, opts.details, opts.cause);
+    return new AppError("FORBIDDEN", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 404: the thing asked for does not exist.
   static notFound(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("NOT_FOUND", code, message, opts.details, opts.cause);
+    return new AppError("NOT_FOUND", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 409: the request clashes with existing data (e.g. duplicate email).
   static conflict(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("CONFLICT", code, message, opts.details, opts.cause);
+    return new AppError("CONFLICT", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 422: syntactically fine, but violates a business rule.
   static unprocessable(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("UNPROCESSABLE_ENTITY", code, message, opts.details, opts.cause);
+    return new AppError("UNPROCESSABLE_ENTITY", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 429: the caller is sending too many requests (use with a rate limiter later).
   static tooManyRequests(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("TOO_MANY_REQUESTS", code, message, opts.details, opts.cause);
+    return new AppError("TOO_MANY_REQUESTS", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 500: an internal failure we recognise and want to report deliberately (the message is still shown to the
   // client, so keep it generic; put the real reason in `cause`, which is only logged).
   static internal(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("INTERNAL_SERVER_ERROR", code, message, opts.details, opts.cause);
+    return new AppError("INTERNAL_SERVER_ERROR", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 503: something we depend on (database, third-party API) is unavailable right now.
   static serviceUnavailable(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("SERVICE_UNAVAILABLE", code, message, opts.details, opts.cause);
+    return new AppError("SERVICE_UNAVAILABLE", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 502: an external service replied, but with an error or response we cannot use (used by src/integrations/ adapters).
   static badGateway(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("BAD_GATEWAY", code, message, opts.details, opts.cause);
+    return new AppError("BAD_GATEWAY", code, message, opts.details, opts.cause, opts.logContext);
   }
 
   // 504: an external service did not reply in time (used by src/integrations/ adapters).
   static gatewayTimeout(code: string, message: string, opts: AppErrorOptions = {}) {
-    return new AppError("GATEWAY_TIMEOUT", code, message, opts.details, opts.cause);
+    return new AppError("GATEWAY_TIMEOUT", code, message, opts.details, opts.cause, opts.logContext);
   }
 }
