@@ -12,11 +12,14 @@ import type { RegisterInputBody } from "./auth.schemas.js";
 //    user's email, would be printed.
 //  - the stray `AppError;` statement: it did nothing and only kept an otherwise unused import alive.
 export async function register(registerInputbody: RegisterInputBody) {
-  const { firstName, lastName, email, age, role, password } = registerInputbody;
+  // `role` is NOT read from the request any more: the public register schema has no such field.
+  const { firstName, lastName, email, age, password } = registerInputbody;
 
   // 12 salt rounds: slow enough to make brute-forcing stolen hashes expensive.
   // IF STORED PLAIN: a database leak would expose every user's real password.
   const passwordHash = await hash(password, 12);
 
-  return userRepository.create({ firstName, lastName, email, age, role, passwordHash });
+  // The SERVER decides the role: everyone who registers publicly is a customer.
+  // IF THE ROLE CAME FROM THE REQUEST: anyone could register as an admin by sending {"role": "admin"}.
+  return userRepository.create({ firstName, lastName, email, age, role: "customer", passwordHash });
 }
