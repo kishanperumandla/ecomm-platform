@@ -3,9 +3,15 @@ const POOL_MAX_CONNECTIONS = 10; // most simultaneous DB connections this proces
 const POOL_IDLE_TIMEOUT_MS = 30_000; // close a connection that sat unused for 30 s
 const POOL_CONNECT_TIMEOUT_MS = 5_000; // give up waiting for a free connection after 5 s
 
-import { Pool } from "pg";
+// `type` imports (QueryResult, QueryResultRow, PgContext) are erased at build time. tsconfig has `verbatimModuleSyntax`,
+// which REQUIRES the `type` keyword for names that are only types.
+// IF `type` WERE MISSING: the project fails to compile with an "imported using import type" error.
+import { Pool, type QueryResult, type QueryResultRow } from "pg";
 import { env } from "./config/envSchema.js";
 import { logger } from "./logger/logger.js";
+// The two translators the wrapper below applies. db.ts imports from utils/, so utils/ must NEVER import db.ts (a cycle).
+import { mapTransportError } from "./utils/transportErrors.js";
+import { mapPgError, type PgContext } from "./utils/pgErrors.js";
 
 export const pool = new Pool({
   host: env.DB_HOST,
@@ -25,3 +31,36 @@ export const pool = new Pool({
 pool.on("error", (err) => {
   logger.error({ err }, "Unexpected error on an idle database connection");
 });
+
+// THE database client: every repository runs its SQL through this function instead of calling `pool.query` directly.
+// It is the database's "adapter": the one place that translates database failures into AppError, so repositories carry no
+// try/catch of their own. Payment/email clients in src/integrations/ follow the same idea, one translating wrapper per system.
+// IF REPOSITORIES CALLED pool.query DIRECTLY: each one would repeat a try/catch, and a repository that forgot it would answer a
+//      duplicate email with "500 Something went wrong".
+//
+// `<T extends QueryResultRow = QueryResultRow>`: lets the caller write query<UserRow>(...) and get typed `result.rows`.
+//      `pg` requires the row type to extend QueryResultRow. The default keeps a call without a type argument compiling.
+//      IF OMITTED: `result.rows` would be `any`, switching off type checking on every database result.
+// `values?`: optional because queries like "SELECT 1" have no parameters.
+// `context = {}`: what the repository was doing ("create", "delete" ...); the same foreign-key error means different things
+//      per operation (see pgErrors.ts). IF OMITTED: the wrapper could not tell a bad INSERT reference from a blocked DELETE.
+export async function query<T extends QueryResultRow = QueryResultRow>(
+  text: string,
+  values?: unknown[],
+  context: PgContext = {},
+): Promise<QueryResult<T>> {
+  try {
+    // `await` INSIDE the try is essential: `return pool.query(...)` without it hands back the promise, a rejection happens
+    // AFTER we left the try block, and the catch below never runs.
+    // IF THE `await` WERE MISSING: no error would ever be translated, and everything would be a generic 500.
+    return await pool.query<T>(text, values);
+  } catch (err) {
+    // 1) mapTransportError FIRST: outages (connection refused, pool timeout, deadlock) have no SQLSTATE, so mapPgError
+    //    would ignore them. IF SECOND OR OMITTED: a database outage skips every rule and becomes a generic 500.
+    // 2) mapPgError: the database ANSWERED and refused the data (duplicate email, bad value). Gets the repository's context.
+    // 3) `?? err`: neither translator recognised it (a bug, e.g. 42P01 missing table): rethrow the ORIGINAL error so the
+    //    global handler answers a generic 500 and logs the real cause. IF WE ALWAYS THREW A FIXED AppError: bugs would
+    //    be disguised as user mistakes or outages and nobody would investigate.
+    throw mapTransportError(err) ?? mapPgError(err, context) ?? err;
+  }
+}

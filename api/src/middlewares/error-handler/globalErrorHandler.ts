@@ -11,7 +11,6 @@ import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../app-errors/app.errors.js";
 import { kindToHttpStatus } from "./http-status.js";
 import { isNetworkError, isPgError } from "../../utils/errors.js";
-import { mapPgError } from "../../utils/pgErrors.js";
 import { mapTransportError } from "../../utils/transportErrors.js";
 
 // The single internal shape every error is converted into before we log and respond.
@@ -97,7 +96,7 @@ function describeCause(cause: unknown) {
 //      lost in the noise ("alert fatigue").
 function levelFor(status: number): "error" | "warn" | "info" {
   if (status >= 500) return "error";
-  if (status === 401) return "warn";
+  if (status === 401 || status === 429) return "warn";
   return "info";
 }
 
@@ -112,18 +111,17 @@ export function globalErrorHandler(err: unknown, req: Request, res: Response, ne
     return;
   }
 
-  // SAFETY NET for database errors. A repository translates the errors it understands (with context, e.g. "create").
-  // Anything it did not translate arrives here as a RAW pg/network error:
-  //  - mapTransportError: the database could not answer (pool timeout, connection refused, deadlock, shutdown) -> 503.
-  //    Checked FIRST because these errors have no SQLSTATE, so mapPgError would ignore them.
-  //  - mapPgError (no context): the database answered and refused the data (constraint, bad value) -> 4xx.
-  //  - Already an AppError: leave it alone (a repository or integration adapter already chose its meaning).
+  // Database errors are translated BEFORE they get here, by query() in db.ts. This handler does not know Postgres rules.
+  //  - Already an AppError: leave it alone (the database client or an integration adapter already chose its meaning).
   //    FUTURE: payment/email adapters in src/integrations/ throw AppErrors themselves, so this handler never learns about
   //    Stripe or SMTP. Do NOT add provider-specific checks here.
-  //  - Both return undefined: keep the original, so normalize() falls through to the generic 500 (a bug, logged loudly).
-  // IF OMITTED: every database error a repository did not catch becomes "500 Something went wrong", even a plain outage
-  //      that should be a 503 telling the client to retry.
-  const known = err instanceof AppError ? err : (mapTransportError(err) ?? mapPgError(err) ?? err);
+  //  - mapTransportError: LAST-RESORT NET for a raw "no answer" error (ECONNREFUSED, timeout) that skipped every client
+  //    wrapper, e.g. a future pool.connect() transaction. It is generic (Node error codes), so it is safe for any service.
+  //    IF OMITTED: such an error would answer "500 Something went wrong" instead of a 503 telling the client to retry.
+  //  - Anything else stays as it is: normalize() falls through to the generic 500 (a bug, logged loudly with its cause).
+  // IF mapPgError WERE STILL HERE: Postgres rules would be applied twice, in db.ts and again here, and the handler would
+  //      know a specific database.
+  const known = err instanceof AppError ? err : (mapTransportError(err) ?? err);
 
   // From here on we use `known` (not `err`) so the response AND the log describe the same, translated error.
   const normalized = normalize(known);

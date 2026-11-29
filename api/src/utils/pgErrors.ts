@@ -4,8 +4,8 @@
 // apart, and every Postgres error nobody wrote a rule for would show the user "500 Something went wrong".
 //
 // HOW IT IS USED
-//   - Repositories call it with the operation they were doing:  throw mapPgError(err, { operation: "create" }) ?? err;
-//   - The global error handler calls it WITHOUT context as a safety net for anything a repository did not translate.
+//   - ONLY query() in db.ts calls it, with the operation the repository passed:  mapPgError(err, { operation: "create" })
+//     Repositories do not call it and the global error handler does not know it.
 //   - It handles only errors where Postgres ANSWERED. "Database unreachable / unavailable" is utils/transportErrors.ts.
 //
 // RULES THAT NEVER CHANGE
