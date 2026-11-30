@@ -61,5 +61,20 @@ export const registerInputSchema = z
     path: ["confirmPassword"],
   });
 
-export type RegisterInputBody = z.infer<typeof registerInputSchema>;
+// LOGIN INPUT. The email goes through emailSchema (trim + lowercase) because the DB stores emails lowercase and the
+// lookup compares exactly. IF OMITTED: "Ana@X.com" would never match "ana@x.com" and a real user couldn't log in.
+// The password is deliberately NOT passwordSchema: the 8-character rule is for CHOOSING a password. If the rules ever
+// change, old users with shorter passwords must still be able to log in, and a "too short" error here would also tell an
+// attacker the password policy. We only require a non-empty string and cap the length (bcrypt ignores bytes after 72;
+// the cap also stops someone sending a 10 MB "password" to burn CPU).
+export const loginInputSchema = z.object({
+  email: emailSchema,
+  password: z.string({ error: "Password is required" }).min(1, { error: "Password is required" }).max(72, {
+    error: "Password must be 72 characters or less",
+  }),
+});
+
+export type LoginInput = z.infer<typeof loginInputSchema>;
+
+export type RegisterInputBody =z.infer<typeof registerInputSchema>;
 export type RegisterInput = Omit<z.infer<typeof registerInputSchema>, "confirmPassword">;
