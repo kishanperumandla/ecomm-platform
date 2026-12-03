@@ -38,10 +38,11 @@ app.use(express.json({ limit: "100kb" }));
 // Without it, req.cookies is undefined and every protected route answers 401.
 app.use(cookieParser());
 
-app.use(generalLimiter);
-
 // Liveness/readiness probe for humans, load balancers and orchestrators. Kept OUTSIDE /api/v1
 // because infrastructure expects a stable URL that never changes with API versions.
+// REGISTERED BEFORE generalLimiter ON PURPOSE: a load balancer pings this every few seconds from ONE IP.
+// IF IT CAME AFTER THE LIMITER: the pings would use up the 100-per-15-minutes allowance, /health would start answering 429,
+//      and the orchestrator would decide the app is down and restart it.
 app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -51,6 +52,8 @@ app.get("/health", async (req, res) => {
     res.status(503).json({ status: "error", db: "down" });
   }
 });
+
+app.use(generalLimiter);
 
 // API Routes
 

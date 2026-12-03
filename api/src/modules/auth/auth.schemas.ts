@@ -39,7 +39,14 @@ export const ageSchema = z
 export const passwordSchema = z
   .string({ error: "Password is required" })
   .min(8, { error: "Password must be at least 8 characters" })
-  .max(72, { error: "Password must be 72 characters or less" });
+  .max(72, { error: "Password must be 72 characters or less" })
+  // bcrypt reads only the first 72 BYTES, not characters. Accented letters take 2 bytes and emoji take 4, so a password
+  // of 40 emoji passes `.max(72)` yet is silently cut off by bcrypt after 18 of them.
+  // IF OMITTED: two different long passwords sharing the same first 72 bytes would hash identically, so the extra
+  //      characters give a false sense of security.
+  .refine((value) => Buffer.byteLength(value, "utf8") <= 72, {
+    error: "Password is too long (maximum 72 bytes; accented letters and emoji count as several)",
+  });
 
 // NO `role` FIELD HERE, ON PURPOSE. This schema validates what an anonymous visitor may send to the public register
 // endpoint. A role in it would let ANYONE create an admin account by sending {"role": "admin"}.
@@ -76,5 +83,5 @@ export const loginInputSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginInputSchema>;
 
-export type RegisterInputBody =z.infer<typeof registerInputSchema>;
+export type RegisterInputBody = z.infer<typeof registerInputSchema>;
 export type RegisterInput = Omit<z.infer<typeof registerInputSchema>, "confirmPassword">;

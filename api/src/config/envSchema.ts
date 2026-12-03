@@ -21,6 +21,18 @@ const envSchema = z.object({
   // WHY .default("info"): existing .env files keep working; nobody is forced to add this variable.
   // IF NOT HERE: the log level would be hard-coded, so you'd have to redeploy code to turn on debug logs during an incident.
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+}).superRefine((values, ctx) => {
+  // The placeholder in .env.example is long enough to pass the 32-character rule, and it is PUBLIC (it's in the repo).
+  // IF THIS CHECK DID NOT EXIST: copying .env.example to a production server unchanged would start the app happily, and
+  //      anyone who reads the repo could sign a token that says "role: admin".
+  // Only enforced in production so local development with the example value keeps working.
+  if (values.NODE_ENV === "production" && values.JWT_SECRET.toLowerCase().includes("replace-me")) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["JWT_SECRET"],
+      message: "JWT_SECRET is still the placeholder from .env.example. Generate a real one: openssl rand -base64 48",
+    });
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);

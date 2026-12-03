@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { authLimiter } from "../../middlewares/rate-limit/rateLimiters.js";
+import { authLimiter, loginLimiter } from "../../middlewares/rate-limit/rateLimiters.js";
 import { validate } from "../../middlewares/validate/validate.js";
 import { requireAuth } from "../../middlewares/auth/auth.middleware.js";
 import { loginInputSchema, registerInputSchema } from "./auth.schemas.js";
@@ -11,10 +11,10 @@ export const authRoute = Router();
 
 authRoute.post("/register", authLimiter, validate({ body: registerInputSchema }), authController.registerUser);
 
-// authLimiter: only 5 attempts per 15 minutes per IP. This is what makes password guessing impractical.
-// IF LOGIN HAD NO LIMITER: an attacker could try thousands of passwords per minute.
+// loginLimiter: 10 FAILED attempts per 15 minutes per IP, counted separately from register.
+// This is what makes password guessing impractical. IF LOGIN HAD NO LIMITER: thousands of guesses per minute.
 // validate: runs the login schema BEFORE the controller. IF MISSING: the controller would get unchecked input.
-authRoute.post("/login", authLimiter, validate({ body: loginInputSchema }), authController.login);
+authRoute.post("/login", loginLimiter, validate({ body: loginInputSchema }), authController.login);
 
 // requireAuth first: no valid cookie means the request stops with a 401 and `me` never runs.
 // IF requireAuth WERE MISSING: getAuthUser would find no user and answer a 500 instead of a proper 401.
