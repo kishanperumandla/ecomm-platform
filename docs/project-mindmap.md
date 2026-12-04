@@ -250,3 +250,95 @@ each Service must have a module folder and it must contain seperate layers to pr
   - once the user is fetched it should take the password and compare using bcrypt.
   - if the cpare password is success then send the use details back to controller by excluding the password.
   - if not success throw AppError , unauthorised error.
+
+---
+
+# Additional steps (missing from the process above)
+
+## 14. Project setup and tooling (goes with step 1)
+
+- Set up TypeScript (tsconfig.json) with strict mode on.
+- Set up ESLint and Prettier for consistent code style.
+- Add package.json scripts: dev, build, start, lint, test.
+- Add a .gitignore (node_modules, dist, .env).
+
+## 15. Environment example file (goes with step 2)
+
+- Commit a .env.example file that lists every variable name from .env with placeholder values, so a new developer knows what to set.
+- Never commit the real .env file.
+
+## 16. Express app hardening (goes with step 4)
+
+- Set "trust proxy" when the app runs behind a load balancer or reverse proxy, so the rate limiter sees the real client IP.
+- Set a body size limit: app.use(express.json({ limit: "..." })).
+- Restrict CORS to the configured origin and enable credentials, because auth uses cookies.
+- Add a "route not found" (404) handler after all routes.
+- Register the global error handler last, after the 404 handler.
+- Handle graceful shutdown in index.ts (SIGTERM / SIGINT): stop accepting new requests, close the DB pool, then exit.
+
+## 17. Correct standard values (goes with steps 5, 6 and 10)
+
+- 403 is FORBIDDEN (402 is "Payment Required").
+- Standard names: SERVICE_UNAVAILABLE and TOO_MANY_REQUESTS.
+- Add 404 (NOT_FOUND), it is already used by the Get User by Email repository.
+- Known network error codes: ECONNREFUSED, ETIMEDOUT, ECONNRESET, ENOTFOUND, EAI_AGAIN.
+- Known Postgres (SQLSTATE) codes: 23505 (unique violation), 23503 (foreign key violation), 23502 (not-null violation), 22P02 (invalid input syntax), 40001 (serialization failure), 40P01 (deadlock), 57P01 (admin shutdown), 53300 (too many connections), and the 08xxx family (connection errors).
+- Compare the status as a number (error.status === 401), and use the Pino level name "warn".
+
+## 18. Database safety and migrations (goes with step 11)
+
+- Use parameterised queries only ($1, $2, ...), never string concatenation, to prevent SQL injection.
+- Listen to the pool "error" event so an idle client error does not crash the process.
+- Set connectionTimeoutMillis and max on the pool.
+- Add database migrations (for example node-pg-migrate) so the schema is versioned and repeatable.
+
+## 19. Logging safety (goes with steps 10 and 12)
+
+- Configure Pino "redact" for sensitive fields such as req.headers.authorization and req.headers.cookie.
+- Never log passwords or tokens.
+- Always include the requestId in error logs, so a log line can be matched with the error the user saw.
+
+## 20. Authentication middleware, current user and logout
+
+- verifyJwt helper (in the auth module, next to signJwt): verifies the token signature and expiry and returns the payload.
+- Auth middleware:
+  - read the token from the cookie
+  - if it is missing, invalid or expired, throw AppError unauthorised
+  - otherwise attach the user to res.locals.user
+  - provide a typed helper to read the user back from res.locals
+- Role-based authorisation: a requireRole("admin") style middleware that throws AppError forbidden when the user's role is not allowed.
+- GET /me: protected by the auth middleware, returns the logged-in user.
+- POST /logout: clears the auth cookie using the same options that were used to set it.
+- Cookie options for setAuthCookie: httpOnly, secure (in production), sameSite, maxAge.
+
+## 21. Security notes on the existing services
+
+- Register: map a duplicate email (Postgres 23505) to AppError conflict, and never return the password hash.
+- Login: use one generic message (for example "Invalid email or password") for both an unknown email and a wrong password, so attackers cannot find which emails exist. Convert the NOT_FOUND from the repository into this 401.
+- User by Email: if exposed publicly, it lets anyone check which emails are registered. Prefer using it only internally (from the login service) or protect it with authentication.
+- For 500-level errors, always send a generic message to the FE.
+
+## 22. Testing
+
+- Unit tests for services (business logic).
+- Integration tests for routes (for example Vitest or Jest with Supertest).
+- Use a separate test database and a test environment (NODE_ENV=test).
+
+## 23. API documentation
+
+- Add an OpenAPI/Swagger spec, ideally generated from the zod schemas.
+
+## 24. Docker
+
+- Add a Dockerfile for the API.
+- Add a docker-compose.yml that runs the API and Postgres together for local development.
+
+## 25. CI
+
+- Add a pipeline that runs lint, type-check and tests on every pull request.
+
+## 26. Further features and modules
+
+- Password reset and email verification flows.
+- Pagination, filtering and sorting conventions for list endpoints.
+- Remaining modules: products, orders (use database transactions when creating an order), payments.

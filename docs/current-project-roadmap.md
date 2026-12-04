@@ -17,6 +17,7 @@ Source documents: `docs/fullstack-implementation-plan.md` (the reference) and a 
 | Module folders | Keep yours: `auth`, `user`, `products`, `orders` | You asked to stay strict with the current project. |
 | File names | Keep your style, but fix typos and make the suffix consistent (see Stage 0) | `auth.respository.ts`, `envShema.ts` and `globalErrorHanlder.ts` are typos. A mix of `.controller`/`.controllers` and `.service`/`.services` makes imports error-prone. |
 | Module system | Keep ESM (`"type": "module"`, imports end in `.js`) | The reference says CommonJS, but yours already works and Vitest and tsx handle ESM well. |
+| Import style | Named imports only, never `import * as x`; function names are unique per layer (e.g. `findProducts` / `listProducts` / `listProductsHandler`) | Each file shows at the top exactly what it depends on, and the layer is clear from the name without a namespace prefix. |
 | Error response shape | Keep **your flat shape** `{ code, message, details?, requestId }` | It is already implemented and tested by hand. The reference wraps it in `{ error: {...} }`. Yours adds `requestId`, which is better for support. The frontend `apiClient` will parse your shape. |
 | Password library | Keep `bcrypt` | Reference uses `bcryptjs`. Same idea, yours is faster (native). |
 | Migrations | Keep `db/migration/<table>/`, and use **timestamp versions** from now on | Explained in the gotcha in Stage 1. |
@@ -298,9 +299,9 @@ Target routes (all under `/api/v1`):
 | GET | `/users/:id` | admin | read a user (optional) |
 
 **4.1 Move user persistence to where it belongs.** The `user` module owns users; `auth` owns credentials/tokens.
-- Build in `user.repository.ts`: `create` (exists), `findByEmail(email)` (returns the password hash too; used **only**
-  by login), `findById(id)` (never returns the hash). Two separate return types: `User` (public) and `UserWithHash`.
-- Why: if `findById` could return the hash, one careless `res.json(user)` leaks it.
+- Build in `user.repository.ts`: `createUser` (exists), `findUserByEmail(email)` (returns the password hash too; used **only**
+  by login), `findUserById(id)` (never returns the hash). Two separate return types: `User` (public) and `UserWithHash`.
+- Why: if `findUserById` could return the hash, one careless `res.json(user)` leaks it.
 - Delete the empty `auth.respository.ts`: auth has no tables of its own at this stage. Fewer empty files, fewer lies.
 
 **4.2 Login service.**
@@ -360,9 +361,9 @@ stock integer >= 0), patch (every field optional, **at least one** present via `
 `z.coerce.number().int().positive()`), query (`limit`, `offset`, optional `q` text search, optional `isAvailable`).
 - Why: zod is the edge validator. The DB `CHECK`s are the safety net; both should agree.
 
-**5.2 Repository:** `list(filters)` returning rows + a separate `COUNT(*)` for `total`; `findById`; `create`; `update`
+**5.2 Repository:** `findProducts(filters)` returning rows + a separate `COUNT(*)` for `total`; `findAvailableProductById`; `insertProduct`; `updateProductById`
 (build the `SET` clause dynamically but **only from a whitelist of known columns**, with `$n` placeholders);
-`remove`.
+`deleteProductById`.
 - Why parameterised: string concatenation is SQL injection. Why whitelist: a dynamic `SET` built from request keys lets
   a client update columns you never intended.
 - `ILIKE` with `%` + user text: escape `%` and `_` or accept the limitation and note it.

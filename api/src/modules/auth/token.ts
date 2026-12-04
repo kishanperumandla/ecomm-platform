@@ -65,7 +65,7 @@ export function verifyToken(token: string): AuthTokenPayload {
     throw AppError.unAuthorised("INVALID_TOKEN", "Invalid or expired token");
   }
 
-  // `sub` is a string like "5"; the database id is a number (findById takes a number), so convert it.
+  // `sub` is a string like "5"; the database id is a number (findUserById takes a number), so convert it.
   // IF PASSED ON AS A STRING: `===` comparisons with a user id would silently be false.
   const userId = Number(decoded.sub);
   const role = decoded["role"];

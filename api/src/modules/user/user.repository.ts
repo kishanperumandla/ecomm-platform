@@ -1,7 +1,7 @@
 import { query } from "../../db.js";
 import type { User, UserInputHashed, UserRow, UserRowWithHash, UserWithHash } from "./user.schemas.js";
 
-export async function create(userInput: UserInputHashed) {
+export async function createUser(userInput: UserInputHashed) {
   const { firstName, lastName, email, age, role, passwordHash } = userInput;
 
   const queryText = `
@@ -30,7 +30,7 @@ export async function create(userInput: UserInputHashed) {
 // user" means to the caller (login must hide it, other code may not), so the service decides.
 // IF IT THREW HERE: login could not give "wrong email" and "wrong password" the same answer, which would let an attacker
 //      discover which emails have accounts.
-export async function findByEmail(email: string): Promise<UserWithHash | undefined> {
+export async function findUserByEmail(email: string): Promise<UserWithHash | undefined> {
   // The columns are listed by name, never `SELECT *`. `$1` is a placeholder: the email travels separately from the SQL,
   // so a malicious email can never be run as SQL (SQL injection).
   // IF YOU BUILT THE SQL BY JOINING THE EMAIL INTO THE STRING: someone could register with an email that rewrites your query.
@@ -54,7 +54,7 @@ export async function findByEmail(email: string): Promise<UserWithHash | undefin
 // Looks a user up by id for everything that is NOT login ("who is logged in?", admin pages).
 // It returns `User`, which has NO password hash, and the SQL below doesn't even select it.
 // IF THIS SELECTED password_hashed TOO: one careless `res.json(user)` would send the hash to the browser.
-export async function findById(id: number): Promise<User | undefined> {
+export async function findUserById(id: number): Promise<User | undefined> {
   // Explicit column list WITHOUT password_hashed. `SELECT *` would pull the hash in.
   // The same protection exists twice on purpose: the SQL doesn't fetch it, and the return type has no field for it.
   const queryText = `

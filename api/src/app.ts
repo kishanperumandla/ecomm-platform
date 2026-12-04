@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import { authRoute } from "./modules/auth/auth.routes.js";
+import { productRoute } from "./modules/products/product.routes.js";
 import { globalErrorHandler } from "./middlewares/error-handler/globalErrorHandler.js";
 import { httpLogger } from "./middlewares/http-logger/httpLogger.js";
 import { AppError } from "./middlewares/app-errors/app.errors.js";
@@ -58,6 +59,9 @@ app.use(generalLimiter);
 // API Routes
 
 app.use("/api/v1/auth", authRoute);
+
+// Must stay ABOVE the 404 catch-all below. IF IT CAME AFTER: every /api/v1/products URL would answer ROUTE_NOT_FOUND.
+app.use("/api/v1/products", productRoute);
 
 // Unknown route -> a proper JSON 404 through the SAME error pipeline.
 // WHY: without it Express sends its default HTML "Cannot POST /x" page, which has no stable code, no requestId,

@@ -2,7 +2,7 @@ import type { RequestHandler, Response } from "express";
 import { AppError } from "../app-errors/app.errors.js";
 import { AUTH_COOKIE_NAME } from "../../modules/auth/cookie.js";
 import { verifyToken } from "../../modules/auth/token.js";
-import * as userRepository from "../../modules/user/user.repository.js";
+import { findUserById } from "../../modules/user/user.repository.js";
 import type { User, UserRole } from "../../modules/user/user.schemas.js";
 
 // `RequestHandler` types (req, res, next) for us, so we don't repeat Express' types by hand.
@@ -28,7 +28,7 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
   //  (a) a valid token can belong to a user who was deleted since; without this lookup they'd keep access until expiry.
   //  (b) we get the up-to-date role, instead of trusting the one frozen inside the token.
   // `findById` selects no password hash, so this object is safe to hand to controllers.
-  const user = await userRepository.findById(userId);
+  const user = await findUserById(userId);
 
   // Same message and code as a bad token: to the client, "your login is no longer valid" is all that matters.
   // IF IT FELL THROUGH WITH user === undefined: a controller would act for a ghost user.
