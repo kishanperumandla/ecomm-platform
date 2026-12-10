@@ -380,6 +380,13 @@ common production choice, and it keeps order history intact).
 **5.5 Verify** with `curl`: admin cookie can create, customer cookie gets 403, anonymous can list, `?limit=500` is
 rejected with 400 and field details.
 
+**5.6 Product images (done, 2026-12-09).** Admin uploads JPEG/PNG/WebP images with real AWS S3 (private bucket, presigned POST,
+direct browser-to-S3 upload) and they are served through CloudFront. Three admin requests: `POST /products/:id/images/upload-url`,
+`POST /products/:id/images/:imageId/confirm` (checks the file exists and its first bytes are a real image), `DELETE
+/products/:id/images/:imageId`. The table `product_images` stores the object key, not the bytes. Product responses include
+`images: [{ id, url, position, contentType }]`. Full design, flow and known gaps (cleanup job for `pending` rows, no resizing):
+`docs/media-storage.md`. New error codes: see `docs/error-codes.md`.
+
 ---
 
 ## Stage 6. Orders module (`feat/orders`)

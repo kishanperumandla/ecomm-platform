@@ -39,3 +39,14 @@ export const loginLimiter = createLimiter({
   message: "Too many login attempts. Please try again in 15 minutes.",
   onlyCountFailures: true,
 });
+
+// IMAGE ROUTES (admin only): 30 requests per 15 minutes per IP. One image upload makes 2 requests to our API
+// (upload-url and confirm), so this allows about 15 images per 15 minutes.
+// Why a separate limiter: upload-url writes a database row and signs an S3 ticket, and confirm makes two S3 calls.
+// IF THESE ROUTES HAD ONLY generalLimiter (100 per 15 minutes shared with every other route): a script with a stolen
+// admin cookie could create many pending rows and S3 calls inside that allowance, and normal browsing would use it up too.
+export const imageUploadLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  message: "Too many image requests. Please try again in 15 minutes.",
+});

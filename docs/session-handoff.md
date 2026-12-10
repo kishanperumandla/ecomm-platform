@@ -12,13 +12,28 @@ Written for: a Claude session continuing this project with the owner (the owner 
 - Code in this repo is heavily commented (what, why, what breaks if missing). Keep that style when reviewing.
 - Treat the owner's email and project details as private.
 
+- **Wording (owner's standing request, 2026-12-07):** use precise, literal language. No figurative or vague phrases. Say which file,
+  function, request or process a word refers to, and whether it is code or something that happens at runtime. If an analogy
+  helps, label it as an analogy and then say what it means literally.
+
+## Current status (2026-12-09)
+Newer than the "Done so far" list further down, which is the early history and is out of date.
+- Done: Stage 4 (auth with an HttpOnly cookie JWT, `requireAuth`, `requireRole`, rate limiters), Stage 5 (products CRUD with
+  soft delete), and product images (5.6) with real S3 and CloudFront. See `media-storage.md`.
+- Next: Stage 6 (orders and `order_items`: transactions, `unit_price` snapshot, ownership checks, cancel).
+- Open items: set `trust proxy` before deploying behind a proxy; a cleanup job for `pending` images; no automated tests yet;
+  smaller hardening items listed in the earlier final check (redaction depth, `Cache-Control: no-store` on auth responses,
+  register email enumeration via 409).
+- The owner writes the code themselves unless they say "implement". For the images work the assistant wrote the docs.
+
 ## Documents (all in `docs/`)
 | File | Purpose |
 |---|---|
 | `fullstack-implementation-plan.md` | The **reference** project plan (phases 0-8). Source of the target lifecycle. |
 | `current-project-roadmap.md` | The plan for THIS project: Stages 0-12, mapped to the reference. Follow it in order. |
 | `pg-error-handling-guide.md` | Postgres error mapping design, 20 scored scenarios, migration fixes S1-S10, confirmed decisions. |
-| `error-codes.md` | **Not created yet.** Roadmap step 0.5. A table of every API error `code`. |
+| `error-codes.md` | A table of every API error `code`. Add a row in the same commit as any new code. |
+| `media-storage.md` | Product image upload design: S3, presigned POST, CloudFront, the 3-request flow, known gaps. |
 | `flyway.md` | How to create a timestamped migration file. |
 
 ## The project
