@@ -6,7 +6,7 @@ const POOL_CONNECT_TIMEOUT_MS = 5_000; // give up waiting for a free connection 
 // `type` imports (QueryResult, QueryResultRow, PgContext) are erased at build time. tsconfig has `verbatimModuleSyntax`,
 // which REQUIRES the `type` keyword for names that are only types.
 // IF `type` WERE MISSING: the project fails to compile with an "imported using import type" error.
-import { Pool, type QueryResult, type QueryResultRow } from "pg";
+import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 import { env } from "./config/envSchema.js";
 import { logger } from "./logger/logger.js";
 // The two translators the wrapper below applies. db.ts imports from utils/, so utils/ must NEVER import db.ts (a cycle).
@@ -34,49 +34,101 @@ pool.on("error", (err) => {
   logger.error({ err }, "Unexpected error on an idle database connection");
 });
 
-// THE database client: every repository runs its SQL through this function instead of calling `pool.query` directly.
-// It is the database's "adapter": the one place that translates database failures into AppError, so repositories carry no
-// try/catch of their own. Payment/email clients in src/integrations/ follow the same idea, one translating wrapper per system.
-// IF REPOSITORIES CALLED pool.query DIRECTLY: each one would repeat a try/catch, and a repository that forgot it would answer a
-//      duplicate email with "500 Something went wrong".
-//
-// `<T extends QueryResultRow = QueryResultRow>`: lets the caller write query<UserRow>(...) and get typed `result.rows`.
-//      `pg` requires the row type to extend QueryResultRow. The default keeps a call without a type argument compiling.
-//      IF OMITTED: `result.rows` would be `any`, switching off type checking on every database result.
-// `values?`: optional because queries like "SELECT 1" have no parameters.
-// `context = {}`: what the repository was doing ("create", "delete" ...); the same foreign-key error means different things
-//      per operation (see pgErrors.ts). IF OMITTED: the wrapper could not tell a bad INSERT reference from a blocked DELETE.
+// Turns any error thrown while talking to Postgres into an AppError.
+// It is the body of the old query() catch block, moved into a function because query() and withTransaction() both need it.
+// Order matters: outages first (they have no SQLSTATE code), then database refusals, then "nothing recognised it".
+// IF THIS FUNCTION DID NOT EXIST: withTransaction would need its own copy of these steps, and a later change (a new kind
+// of error) would have to be made in two places.
+function toAppError(err: unknown, context: PgContext = {}): AppError {
+  // 1) mapTransportError FIRST: outages (connection refused, pool timeout, deadlock) have no SQLSTATE, so mapPgError would
+  //    ignore them. IF SECOND OR OMITTED: a database outage skips every rule and becomes a generic 500.
+  // 2) mapPgError: the database ANSWERED and refused the data (duplicate email, bad value). It gets the repository's context.
+  const translated = mapTransportError(err) ?? mapPgError(err, context);
+  if (translated) return translated;
+
+  // 3) Nothing recognised it: a bug (missing table 42P01, NOT NULL violation 23502, a TypeError ...). It is still wrapped in an
+  //    AppError so the global handler logs it through its ONE AppError path.
+  //    - code/message match the handler's own generic 500, so the client sees the same response as before.
+  //    - `cause: err` keeps the original error for the log. IF OMITTED: the real reason for the 500 is lost.
+  //    - `logContext: { dependency }` says WHICH system failed. IF OMITTED: you cannot filter logs by dependency.
+  return AppError.internal("INTERNAL_SERVER_ERROR", "Something went wrong", {
+    cause: err,
+    logContext: { dependency: "postgres" },
+  });
+}
+
+// THE database client for single statements: every repository runs its SQL through this function instead of calling
+// `pool.query` directly. It is the one place that translates database failures into AppError, so repositories carry no
+// try/catch of their own.
+// It uses the pool, so each call may run on a different connection. That is fine for ONE statement. Statements that must
+// succeed or fail together use withTransaction (below) instead.
+// `<T extends QueryResultRow = QueryResultRow>` lets the caller write query<UserRow>(...) and get `result.rows` typed as UserRow[].
+// IF OMITTED: `result.rows` would be `any`, which switches off type checking on every database result.
+// `await` INSIDE the try is essential: without it the rejected promise is returned after we left the try block, and the
+// catch never runs, so no error would be translated.
 export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
   values?: unknown[],
   context: PgContext = {},
 ): Promise<QueryResult<T>> {
   try {
-    // `await` INSIDE the try is essential: `return pool.query(...)` without it hands back the promise, a rejection happens
-    // AFTER we left the try block, and the catch below never runs.
-    // IF THE `await` WERE MISSING: no error would ever be translated, and everything would be a generic 500.
     return await pool.query<T>(text, values);
   } catch (err) {
-    // 1) mapTransportError FIRST: outages (connection refused, pool timeout, deadlock) have no SQLSTATE, so mapPgError
-    //    would ignore them. IF SECOND OR OMITTED: a database outage skips every rule and becomes a generic 500.
-    // 2) mapPgError: the database ANSWERED and refused the data (duplicate email, bad value). Gets the repository's context.
-    // `translated` is a named variable so "a translator recognised it" and "nothing did" are two clearly separate paths.
-    const translated = mapTransportError(err) ?? mapPgError(err, context);
-    // Recognised: throw the translated AppError as it is (409 duplicate email, 503 outage ...).
-    // IF THIS LINE WERE MISSING: execution would fall to the 500 below and every translated error would become a 500.
-    if (translated) throw translated;
+    throw toAppError(err, context);
+  }
+}
 
-    // 3) Nothing recognised it: a bug (missing table 42P01, NOT NULL violation 23502, a TypeError ...). We still wrap it
-    //    in an AppError, instead of rethrowing the raw error, so the handler logs it through its ONE AppError path.
-    //    - code/message match the handler's own generic 500, so the client sees exactly the same response as before.
-    //      IF DIFFERENT: the frontend would meet a new error shape for unknown bugs.
-    //    - `cause: err` keeps the original error for the log. IF OMITTED: the real reason for the 500 is lost.
-    //    - `logContext: { dependency }` says WHICH system failed. IF OMITTED: you cannot filter logs by dependency.
-    // IF WE RETHROW THE RAW ERROR (`?? err`): the handler needs a pg-specific `isPgError` branch to log its SQLSTATE, and
-    //      every future adapter would need its own such branch.
-    throw AppError.internal("INTERNAL_SERVER_ERROR", "Something went wrong", {
-      cause: err,
-      logContext: { dependency: "postgres" },
-    });
+// A name for "one database connection reserved for the whole length of one transaction".
+// It is the pg library's PoolClient type under a clearer name. Repository functions that run inside a transaction take one
+// as their first parameter and call connection.query(...) on it.
+// IF THEY CALLED THE NORMAL query() INSTEAD: that statement would run on another connection, outside the transaction,
+// and a ROLLBACK would not undo it.
+export type DbConnection = PoolClient;
+
+// Runs `work` inside one transaction.
+//   - `work` returns normally -> COMMIT (keep every change) and return what `work` returned.
+//   - `work` throws           -> ROLLBACK (undo every change since BEGIN) and throw the error again.
+// `context` is passed to the error translation when a database error happens, for example { operation: "create" }.
+export async function withTransaction<Result>(
+  work: (connection: DbConnection) => Promise<Result>,
+  context: PgContext = {},
+): Promise<Result> {
+  // 1. Take one connection from the pool. This can fail (database down, or all 10 connections busy for 5 seconds),
+  //    so the failure is translated like any other (a 503, not a crash).
+  let connection: DbConnection;
+  try {
+    connection = await pool.connect();
+  } catch (err) {
+    throw toAppError(err);
+  }
+
+  // Becomes true only if the ROLLBACK itself fails. It is used in `finally` below.
+  let connectionIsBroken = false;
+  try {
+    await connection.query("BEGIN"); // 2. start the transaction on this connection
+    const result = await work(connection); // 3. run the caller's code on the same connection
+    await connection.query("COMMIT"); // 4. everything worked: make all changes permanent
+    return result;
+  } catch (err) {
+    // 5. Something failed: undo every change since BEGIN.
+    //    IF THE ROLLBACK WERE MISSING: the connection would return to the pool inside an unfinished transaction. After one
+    //    failed statement, Postgres refuses every further statement on that connection until a ROLLBACK, so the next request
+    //    that received this connection would fail.
+    try {
+      await connection.query("ROLLBACK");
+    } catch (rollbackErr) {
+      logger.error({ err: rollbackErr }, "ROLLBACK failed; discarding this database connection");
+      connectionIsBroken = true;
+    }
+    // An AppError thrown by our own code inside `work` (for example INSUFFICIENT_STOCK) is thrown again unchanged.
+    // IF THIS CHECK WERE MISSING: toAppError would treat it as an unknown bug and turn it into a 500.
+    // Any other error (a raw database error such as a duplicate key) is translated here, once.
+    throw err instanceof AppError ? err : toAppError(err, context);
+  } finally {
+    // 6. Always give the connection back, on success and on failure.
+    //    IF THIS WERE MISSING: every failed order would keep one connection forever, and after 10 failures every request in
+    //    the API would wait 5 seconds and fail.
+    //    release(true) closes the connection instead of returning it to the pool, so a broken connection is never reused.
+    connection.release(connectionIsBroken);
   }
 }

@@ -16,11 +16,13 @@ Written for: a Claude session continuing this project with the owner (the owner 
   function, request or process a word refers to, and whether it is code or something that happens at runtime. If an analogy
   helps, label it as an analogy and then say what it means literally.
 
-## Current status (2026-12-09)
+## Current status (2026-12-12)
 Newer than the "Done so far" list further down, which is the early history and is out of date.
 - Done: Stage 4 (auth with an HttpOnly cookie JWT, `requireAuth`, `requireRole`, rate limiters), Stage 5 (products CRUD with
-  soft delete), and product images (5.6) with real S3 and CloudFront. See `media-storage.md`.
-- Next: Stage 6 (orders and `order_items`: transactions, `unit_price` snapshot, ownership checks, cancel).
+  soft delete), product images (5.6) with real S3 and CloudFront (`media-storage.md`), and Stage 6 orders: create (one
+  transaction, server-side prices, optional `Idempotency-Key`), list, get one, cancel (`orders.md`). `withTransaction` is in `api/src/db.ts`.
+- Next: Stage 7 (backend tests and CI). The order flow and the product image flow have only been checked with `curl`, so they
+  are the first things to cover. Optional before that: an admin side for orders.
 - Open items: set `trust proxy` before deploying behind a proxy; a cleanup job for `pending` images; no automated tests yet;
   smaller hardening items listed in the earlier final check (redaction depth, `Cache-Control: no-store` on auth responses,
   register email enumeration via 409).
@@ -34,6 +36,7 @@ Newer than the "Done so far" list further down, which is the early history and i
 | `pg-error-handling-guide.md` | Postgres error mapping design, 20 scored scenarios, migration fixes S1-S10, confirmed decisions. |
 | `error-codes.md` | A table of every API error `code`. Add a row in the same commit as any new code. |
 | `media-storage.md` | Product image upload design: S3, presigned POST, CloudFront, the 3-request flow, known gaps. |
+| `orders.md` | Orders design: server-side prices, transactions, stock rules, ownership, cancel, tests done, known gaps. |
 | `flyway.md` | How to create a timestamped migration file. |
 
 ## The project

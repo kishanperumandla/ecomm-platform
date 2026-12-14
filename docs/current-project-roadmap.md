@@ -396,6 +396,10 @@ This is the module that teaches the most: transactions, ownership, server-side p
 Routes (all require auth): `POST /orders`, `GET /orders` (mine, with filters and paging), `GET /orders/:id`,
 `PATCH /orders/:id` (cancel only), `DELETE` optional (prefer cancel).
 
+**Status (2026-12-12): 6.1 to 6.5 are done.** (6.5 idempotency: see `docs/orders.md`.) Differences from the plan below: cancel is
+`POST /orders/:id/cancel` (an action, no body) instead of `PATCH`; duplicate products in one order are rejected by zod instead of
+merged; the list filters by `status` only (no date range). Full description: `docs/orders.md`.
+
 **6.1 Create order = one transaction.**
 - Build in `order.repository.ts` (or a `withTransaction(fn)` helper in `db.ts`): `const client = await pool.connect()`,
   `BEGIN`, insert order, for each item **read the current price from `products`**, check availability, decrement stock

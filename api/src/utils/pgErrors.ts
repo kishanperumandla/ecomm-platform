@@ -60,6 +60,14 @@ const CONSTRAINT_RULES: Record<string, ConstraintRule> = {
     code: "INSUFFICIENT_STOCK",
     message: "Not enough stock available",
   },
+  // Fires when two requests with the SAME Idempotency-Key from the same user run at the same moment: both found no order for
+  // the key, both tried to insert one, and the second insert lost. The transaction is rolled back, so nothing was saved twice.
+  // The client should retry; the retry finds the order the first request created and gets it back.
+  orders_user_id_idempotency_key_key: {
+    kind: "CONFLICT",
+    code: "IDEMPOTENCY_KEY_IN_USE",
+    message: "A request with this Idempotency-Key is already being processed. Please retry in a moment.",
+  },
 };
 
 // Builds the AppError for a matched table row.

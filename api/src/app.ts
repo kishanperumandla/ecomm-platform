@@ -10,6 +10,7 @@ import helmet from "helmet";
 import { generalLimiter } from "./middlewares/rate-limit/rateLimiters.js";
 import { pool } from "./db.js";
 import { env } from "./config/envSchema.js";
+import { orderRoute } from "./modules/orders/order.routes.js";
 
 const app = express();
 
@@ -62,6 +63,9 @@ app.use("/api/v1/auth", authRoute);
 
 // Must stay ABOVE the 404 catch-all below. IF IT CAME AFTER: every /api/v1/products URL would answer ROUTE_NOT_FOUND.
 app.use("/api/v1/products", productRoute);
+
+// Same rule as above: it must stay ABOVE the 404 catch-all. IF IT CAME AFTER: every /api/v1/orders URL would answer ROUTE_NOT_FOUND.
+app.use("/api/v1/orders", orderRoute);
 
 // Unknown route -> a proper JSON 404 through the SAME error pipeline.
 // WHY: without it Express sends its default HTML "Cannot POST /x" page, which has no stable code, no requestId,

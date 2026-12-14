@@ -18,7 +18,12 @@ Every error response has this shape: `{ code, message, details?, requestId }`.
 | `EMAIL_DUPLICATE`         | 409       | An account already exists with this email.                                                                                              | `[{ field: "email" }]`                                 | pgErrors.ts (`users_email_key`)                         |
 | `EMAIL_INVALID`           | 400       | The email is not lowercase (database safety net; zod lowercases it first).                                                              | `[{ field: "email" }]`                                 | pgErrors.ts (`users_email_lowercase_check`)             |
 | `INVALID_INPUT`           | 400       | A value is not acceptable to the database (too long, out of range, wrong type, bad date). Safety net behind zod.                        | `[{ field: "age" }]` for the age check, otherwise none | pgErrors.ts (`users_age_check`, class `22`)             |
-| `INSUFFICIENT_STOCK`      | 422       | Not enough stock to fulfil the order.                                                                                                   | none                                                   | pgErrors.ts (`products_stock_quantity_check`)           |
+| `INSUFFICIENT_STOCK`      | 422       | Not enough stock to fulfil the order. The message names the product, the stock left and the quantity requested.                         | `[{ field: "productId", message }]` from the service, otherwise none | order.services.ts, pgErrors.ts (`products_stock_quantity_check`, safety net) |
+| `PRODUCT_NOT_AVAILABLE`   | 422       | A product in the order does not exist or is hidden (`is_available = false`). Both cases look the same, so hidden products cannot be discovered. | `[{ field: "productId", message }]`                    | order.services.ts                                       |
+| `ORDER_NOT_FOUND`         | 404       | No order with this id belongs to the logged-in user. Another user's order looks the same as a missing one.                              | none                                                   | order.services.ts                                       |
+| `ORDER_INVALID_STATE`     | 422       | The order's current status does not allow this action (only `pending` orders can be cancelled). The message names the current status. | none                                                   | order.services.ts                                       |
+| `IDEMPOTENCY_KEY_REUSED`  | 422       | The `Idempotency-Key` was already used by this user for a different order (other products or quantities). Use a new key. | none                                                   | order.services.ts                                       |
+| `IDEMPOTENCY_KEY_IN_USE`  | 409       | Two requests with the same `Idempotency-Key` ran at the same moment; the second was rolled back. Retry shortly and the first request's order is returned. | none                                                   | pgErrors.ts (`orders_user_id_idempotency_key_key`)      |
 | `REFERENCE_NOT_FOUND`     | 422       | A referenced row does not exist (e.g. an order for a missing product).                                                                  | none                                                   | pgErrors.ts (`23503` on create/update)                  |
 | `RESOURCE_IN_USE`         | 409       | The item is still referenced by other rows and cannot be deleted.                                                                       | none                                                   | pgErrors.ts (`23503` on delete)                         |
 | `CONSTRAINT_VIOLATION`    | 409 / 422 | A database rule (unique = 409, check = 422) was broken and no specific code exists for it.                                              | none                                                   | pgErrors.ts (fallback for `23505`, `23514`, class `23`) |
@@ -37,7 +42,7 @@ Every error response has this shape: `{ code, message, details?, requestId }`.
 
 ## Planned (add a row when you implement it)
 
-`ORDER_NOT_FOUND` 404, `ORDER_INVALID_STATE` 422. (`PRODUCT_IN_USE` is not needed: products are soft-deleted.)
+Nothing is planned right now. (`PRODUCT_IN_USE` is not needed: products are soft-deleted.)
 
 ## Notes
 
