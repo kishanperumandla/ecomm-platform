@@ -64,7 +64,7 @@ app.use("/api/v1/auth", authRoute);
 // Must stay ABOVE the 404 catch-all below. IF IT CAME AFTER: every /api/v1/products URL would answer ROUTE_NOT_FOUND.
 app.use("/api/v1/products", productRoute);
 
-// Same rule as above: it must stay ABOVE the 404 catch-all. IF IT CAME AFTER: every /api/v1/orders URL would answer ROUTE_NOT_FOUND.
+// Same rule as above: it must stay ABOVE the 404 catch-all.IF IT CAME AFTER: every /api/v1/orders URL would answer ROUTE_NOT_FOUND.
 app.use("/api/v1/orders", orderRoute);
 
 // Unknown route -> a proper JSON 404 through the SAME error pipeline.
