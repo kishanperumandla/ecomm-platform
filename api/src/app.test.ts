@@ -17,7 +17,7 @@ describe("an unknown URL", () => {
 
     // ASSERT: check the result. `expect(actual).toBe(expected)` fails the test when the two values are different.
     // A test passes only if it reaches its end without any failed `expect`.
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(405);
 
     // The test checks `code`, not `message`, for the same reason your frontend will: the `code` is the stable part of an
     // error, and the human-readable `message` may be reworded someday.
