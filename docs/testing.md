@@ -1,7 +1,7 @@
 # Testing
 
 How the automated tests, the linter and the formatter of the API work. Written 2026-12-19 and updated after Stage 7, steps 1 to 10.
-Current result: 10 test files, 93 tests, all passing.
+Current result: 11 test files, 117 tests, all passing.
 
 ## Tools
 
@@ -87,6 +87,13 @@ Integration tests (real HTTP requests, real test database):
   token in the body; capital letters in the email work; a wrong password and an unknown email give identical answers; logout; `/auth/me`;
   a cookie that is not a token and a token whose user was deleted give 401 `INVALID_TOKEN`; a customer on an admin route gets 403.
 
+- `src/modules/products/product.test.ts` (24 tests): public list (id order, `total`, paging, case-insensitive search, `%` in the search is
+  not a wildcard, limit over 100 gives 400, removed products are hidden), get one (`price` is a number, `images` is a list, the same 404
+  `PRODUCT_NOT_FOUND` for unknown and removed products, bad ids give 400); admin create (name trimmed, stock defaults to 0, seven bad
+  bodies give 400 with the field named and nothing saved), update (only the sent fields change, empty body gives 400, unknown id gives
+  404), delete (the row stays with `is_available` false, 404 afterwards, unknown id gives 404); a customer gets 403 on all three admin
+  routes and nothing changes; no cookie gives 401.
+
 Unit tests (no HTTP, no database):
 
 - `src/middlewares/error-handler/globalErrorHandler.test.ts` (12 tests): status, code and details for `AppError`, `ZodError`, body
@@ -123,7 +130,7 @@ settings (require the `test` check on `main`).
 ## Not done yet
 
 - First real run of the workflow on GitHub, and branch protection on `main`.
-- Not covered by tests: the products routes (create, update, soft delete, list filters), the product image routes (they need S3 to be
-  replaced by a fake), `/auth/me` after the role of a user changes, and the global rate limiter.
+- Not covered by tests: the product image routes (they need S3 to be replaced by a fake), `/auth/me` after the role of a user
+  changes, and the global rate limiter.
 - Two empty files, `src/modules/user/user.controllers.ts` and `src/modules/user/user.routes.ts`, make `npm run lint` print two warnings.
   Delete them or fill them.
