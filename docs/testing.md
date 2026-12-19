@@ -1,7 +1,7 @@
 # Testing
 
-How the automated tests, the linter and the formatter of the API work. Written 2026-12-19 and updated after Stage 7, steps 1 to 10.
-Current result: 15 test files, 141 tests, all passing.
+How the automated tests, the linter and the formatter of the API work. Written 2026-12-19 and kept up to date through the end of Stage 7.
+Current result: 15 test files, 141 tests, all passing, also on GitHub Actions (pull request #3, merged).
 
 ## Tools
 
@@ -155,13 +155,32 @@ checkout, Node 24 with npm cache, `npm ci`, `npm run lint`, `npm run format:chec
 files, `npm run typecheck`, `npm test`, `npm run build`. The test settings come from `vitest.config.ts`, so no secrets are stored in GitHub.
 
 The values in the `postgres` service (user, database, no password) must match `DB_USERNAME`, `DB_NAME` and `DB_PASSWORD` in
-`vitest.config.ts`. **Not yet confirmed on GitHub:** the workflow was written without being able to run it. Open a pull request, read
-the first run, and fix what it shows. A red check blocks merging only after branch protection is turned on in the repository
-settings (require the `test` check on `main`).
+`vitest.config.ts`.
+
+**Confirmed on GitHub (2026-12-19, pull request #3):**
+- The first run was green (`API / test`, 54 seconds for the job, 1m 1s for the whole run), so the migration step with the Flyway
+  container and the Postgres `trust` login works. Right after the pull request was opened, the Checks tab showed 0 for a short time. The
+  run had not started yet; refresh the page.
+- A deliberate failure (`toBe(404)` changed to `toBe(405)` in `app.test.ts`) turned the check red, and changing it back turned it green.
+  At that time no rule existed, and GitHub still showed "Able to merge, some non-required checks are failing": a check blocks nothing
+  until it is required.
+- The pull request was merged with a merge commit (`37e5df9`).
+
+**Branch protection:** the ruleset `protect main` is active on `main` (Settings, Rules, Rulesets). It restricts deletions, blocks force
+pushes, and requires the status check `test` (from GitHub Actions) to pass. The bypass list is empty, so it applies to the owner too.
+What has not been watched yet is the merge button being disabled on a red check, because the rule was created after the deliberate
+failure. Check it on the next pull request: push a failing test on purpose, look for "Required statuses must pass before merging",
+then fix it.
+
+**Workflow for a change from now on:** `git switch -c <branch>` from an up-to-date `main`, commit, `git push -u origin <branch>`, open a
+pull request into `main`, wait for `API / test`, merge on GitHub, then `git switch main` and `git pull --ff-only`. If local `main` has
+commits that GitHub's `main` does not have, `git pull` will say "diverged"; do not reset before checking `git status -sb` and
+`git log --oneline origin/main` (this happened once, when the first branch was made from a local `main` that was ahead of GitHub).
 
 ## Not done yet
 
-- First real run of the workflow on GitHub, and branch protection on `main`.
+- Watching branch protection block a red pull request (see the GitHub Actions section), and deciding whether the ruleset should also
+  require a pull request before merging (it only requires the `test` check, and it blocks deletion and force pushes).
 - Not covered by tests: the real S3 calls (the fake replaces them, so a wrong setting for the real bucket is found only with a real
   upload, as in `media-storage.md`), and the image upload limiter (30 requests) reaching its limit.
 - Two empty files, `src/modules/user/user.controllers.ts` and `src/modules/user/user.routes.ts`, make `npm run lint` print two warnings.
