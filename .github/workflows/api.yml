@@ -59,6 +59,11 @@ jobs:
       # `npm install` could pick newer versions, so a run could differ from your computer.
       - run: npm ci
 
+      # Style checks first: they need no database and finish in seconds, so a style problem fails the run before the slow steps.
+      # `format:check` only reports. CI must never change code.
+      - run: npm run lint
+      - run: npm run format:check
+
       # Creates the tables in the empty test database by running every file in db/migration, with the Flyway Docker image.
       # `working-directory` is overridden because this step needs the repository root (the db folder is next to api).
       #   --network host      the container can reach Postgres on localhost:5432

@@ -15,8 +15,18 @@ describe("mapPgError: named constraints", () => {
     { constraint: "users_email_key", sqlstate: "23505", kind: "CONFLICT", code: "EMAIL_DUPLICATE" },
     { constraint: "users_email_lowercase_check", sqlstate: "23514", kind: "BAD_REQUEST", code: "EMAIL_INVALID" },
     { constraint: "users_age_check", sqlstate: "23514", kind: "BAD_REQUEST", code: "INVALID_INPUT" },
-    { constraint: "products_stock_quantity_check", sqlstate: "23514", kind: "UNPROCESSABLE_ENTITY", code: "INSUFFICIENT_STOCK" },
-    { constraint: "orders_user_id_idempotency_key_key", sqlstate: "23505", kind: "CONFLICT", code: "IDEMPOTENCY_KEY_IN_USE" },
+    {
+      constraint: "products_stock_quantity_check",
+      sqlstate: "23514",
+      kind: "UNPROCESSABLE_ENTITY",
+      code: "INSUFFICIENT_STOCK",
+    },
+    {
+      constraint: "orders_user_id_idempotency_key_key",
+      sqlstate: "23505",
+      kind: "CONFLICT",
+      code: "IDEMPOTENCY_KEY_IN_USE",
+    },
   ])("translates $constraint to $code", ({ constraint, sqlstate, kind, code }) => {
     const result = mapPgError(pgError(sqlstate, constraint));
 

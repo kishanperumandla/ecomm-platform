@@ -83,7 +83,9 @@ describe("login and logout", () => {
   });
 
   it("logs in with the right password and sets an HttpOnly cookie", async () => {
-    const response = await request(app).post("/api/v1/auth/login").send({ email: "ana@example.test", password: PASSWORD });
+    const response = await request(app)
+      .post("/api/v1/auth/login")
+      .send({ email: "ana@example.test", password: PASSWORD });
 
     expect(response.status).toBe(200);
     // Supertest gives `set-cookie` as a list, one text per cookie.
@@ -96,7 +98,9 @@ describe("login and logout", () => {
   });
 
   it("finds the user when the email is written in capital letters", async () => {
-    const response = await request(app).post("/api/v1/auth/login").send({ email: "ANA@Example.TEST", password: PASSWORD });
+    const response = await request(app)
+      .post("/api/v1/auth/login")
+      .send({ email: "ANA@Example.TEST", password: PASSWORD });
 
     expect(response.status).toBe(200);
   });

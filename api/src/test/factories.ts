@@ -51,7 +51,10 @@ export async function createOrder(
   lines: { productId: number; quantity: number; unitPrice: number }[],
 ): Promise<number> {
   const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-  const order = await pool.query(`INSERT INTO orders (user_id, total_price) VALUES ($1, $2) RETURNING id`, [userId, total]);
+  const order = await pool.query(`INSERT INTO orders (user_id, total_price) VALUES ($1, $2) RETURNING id`, [
+    userId,
+    total,
+  ]);
   const orderId = order.rows[0].id as number;
 
   for (const line of lines) {

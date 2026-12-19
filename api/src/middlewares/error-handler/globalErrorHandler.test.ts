@@ -42,7 +42,9 @@ describe("globalErrorHandler", () => {
 
   it("sends the details of an AppError to the client", () => {
     const details = [{ field: "productId", message: "Product 5 is not available" }];
-    const result = runHandler(AppError.unprocessable("PRODUCT_NOT_AVAILABLE", "Product 5 is not available", { details }));
+    const result = runHandler(
+      AppError.unprocessable("PRODUCT_NOT_AVAILABLE", "Product 5 is not available", { details }),
+    );
 
     expect(result.statusCode).toBe(422);
     expect(result.body.details).toEqual(details);

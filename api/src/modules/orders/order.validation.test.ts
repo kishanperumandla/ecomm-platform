@@ -17,7 +17,10 @@ describe("order input validation", () => {
   });
 
   function postOrder(body: unknown) {
-    return request(app).post("/api/v1/orders").set("Cookie", cookieFor(alice)).send(body as object);
+    return request(app)
+      .post("/api/v1/orders")
+      .set("Cookie", cookieFor(alice))
+      .send(body as object);
   }
 
   // 21 lines, each for a different product, to go over the limit of 20.
@@ -34,7 +37,11 @@ describe("order input validation", () => {
     { name: "a quantity with decimals", body: { items: [{ productId: 1, quantity: 1.5 }] }, field: "items.0.quantity" },
     { name: "a negative quantity", body: { items: [{ productId: 1, quantity: -2 }] }, field: "items.0.quantity" },
     { name: "a missing quantity", body: { items: [{ productId: 1 }] }, field: "items.0.quantity" },
-    { name: "a productId that is text", body: { items: [{ productId: "abc", quantity: 1 }] }, field: "items.0.productId" },
+    {
+      name: "a productId that is text",
+      body: { items: [{ productId: "abc", quantity: 1 }] },
+      field: "items.0.productId",
+    },
   ])("answers 400 for $name and names the field $field", async ({ body, field }) => {
     const response = await postOrder(body);
 
