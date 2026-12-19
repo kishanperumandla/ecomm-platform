@@ -1,4 +1,7 @@
 {
+  // Only the code in src/ is compiled and type-checked. IF THIS LINE WERE MISSING: TypeScript would also pick up files outside
+  // src/ (such as vitest.config.ts) and fail with TS6059, because "rootDir" says all source code is inside src/.
+  "include": ["src"],
   // Visit https://aka.ms/tsconfig to read more about this file
   "compilerOptions": {
     // File Layout
