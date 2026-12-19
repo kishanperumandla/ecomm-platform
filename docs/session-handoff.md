@@ -21,7 +21,7 @@ Newer than the "Done so far" list further down, which is the early history and i
 - Done: Stage 4 (auth with an HttpOnly cookie JWT, `requireAuth`, `requireRole`, rate limiters), Stage 5 (products CRUD with
   soft delete), product images (5.6) with real S3 and CloudFront (`media-storage.md`), and Stage 6 orders: create (one
   transaction, server-side prices, optional `Idempotency-Key`), list, get one, cancel (`orders.md`). `withTransaction` is in `api/src/db.ts`.
-- Next: Stage 7 (backend tests and CI). The order flow and the product image flow have only been checked with `curl`, so they
+- Stage 7 in progress (`testing.md`): Vitest and Supertest installed, test database `ecomm_db_test` and `resetDatabase()` done, 10 tests pass. Next: step 3, the ownership test (needs helpers that create a user and a login cookie without `/auth/register` and `/auth/login`, which are rate limited), then the other tests in roadmap 7.2, then GitHub Actions. The order flow and the product image flow have only been checked with `curl`, so they
   are the first things to cover. Optional before that: an admin side for orders.
 - Open items: set `trust proxy` before deploying behind a proxy; a cleanup job for `pending` images; no automated tests yet;
   smaller hardening items listed in the earlier final check (redaction depth, `Cache-Control: no-store` on auth responses,
@@ -36,6 +36,7 @@ Newer than the "Done so far" list further down, which is the early history and i
 | `pg-error-handling-guide.md` | Postgres error mapping design, 20 scored scenarios, migration fixes S1-S10, confirmed decisions. |
 | `error-codes.md` | A table of every API error `code`. Add a row in the same commit as any new code. |
 | `media-storage.md` | Product image upload design: S3, presigned POST, CloudFront, the 3-request flow, known gaps. |
+| `testing.md` | How the automated tests work: Vitest and Supertest, the `ecomm_db_test` database, isolation rules, what is covered. |
 | `orders.md` | Orders design: server-side prices, transactions, stock rules, ownership, cancel, tests done, known gaps. |
 | `flyway.md` | How to create a timestamped migration file. |
 

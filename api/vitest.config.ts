@@ -7,6 +7,12 @@ export default defineConfig({
     // folders. Writing it down makes it clear which files are tests.
     include: ["src/**/*.test.ts"],
 
+    // Run test files ONE AT A TIME, not several at the same time.
+    // WHY: all test files share ONE test database, and almost every file empties it with resetDatabase() before its tests.
+    // If two files ran at the same time, one file's reset would delete the rows the other file had just inserted.
+    // IF THIS LINE WERE MISSING: tests would pass or fail depending on timing, which is the worst kind of failure to debug.
+    fileParallelism: false,
+
     // Environment variables for the test run. Vitest sets them BEFORE it loads any test file.
     //
     // WHY THEY ARE NEEDED: src/config/envSchema.ts checks all environment variables the moment it is imported, and calls
@@ -23,10 +29,10 @@ export default defineConfig({
       JWT_SECRET: "test-only-secret-that-is-at-least-32-characters-long",
       JWT_EXPIRES_IN: "15m",
 
-      // The database settings point at a database called ecomm_db_test, which does not exist yet (step 2 creates it).
-      // WHY THEY POINT THERE ALREADY: tests must never touch ecomm_db, which holds your development data. If a test queries
-      // the database by accident, it fails with "database does not exist" instead of changing your real data.
-      // The tests in step 1 do not use the database at all.
+      // The database settings point at a separate database called ecomm_db_test, created with `createdb ecomm_db_test` and filled
+      // with the tables by running the Flyway migrations on it (see docs/testing.md).
+      // WHY A SEPARATE DATABASE: tests empty their tables before each test, so they must never touch ecomm_db, which holds your
+      // development data. The name MUST end with "_test": resetDatabase() in src/test/database.ts refuses to run otherwise.
       DB_HOST: "localhost",
       DB_PORT: "5432",
       DB_USERNAME: "kishanpermand",
