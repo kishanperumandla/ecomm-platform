@@ -1,0 +1,85 @@
+# The name shown on GitHub, in the "Checks" list of a pull request.
+name: API
+
+# WHEN this workflow runs: on every pull request that targets main, and on every push to main.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# The GITHUB_TOKEN that GitHub gives to the run may only READ the repository code. Nothing here needs more.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # The virtual machine that runs the steps. A fresh, empty Linux machine for every run.
+    runs-on: ubuntu-latest
+
+    # A second program that runs next to the steps: a Postgres server in a container.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          # These three values must match what api/vitest.config.ts uses for the test database:
+          # user "kishanpermand", empty password, database "ecomm_db_test".
+          POSTGRES_USER: kishanpermand
+          POSTGRES_DB: ecomm_db_test
+          # "trust" lets every connection in without a password. The Postgres image refuses to start with an empty password
+          # unless this is set. It is safe here because the server exists only inside this one run and is thrown away after it.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          # Makes the container's port 5432 reachable as localhost:5432 on the runner, where the tests look for it.
+          - 5432:5432
+        # The steps start only after Postgres answers this check. Without it, Flyway could start before Postgres is ready.
+        options: >-
+          --health-cmd "pg_isready -U kishanpermand -d ecomm_db_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        # Every `run:` step below starts inside the api folder.
+        working-directory: api
+
+    steps:
+      # Copies the repository code onto the machine.
+      - uses: actions/checkout@v4
+
+      # Installs Node 24 (the same major version as your computer) and keeps a copy of the downloaded packages between runs.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      # `npm ci` installs exactly the versions in package-lock.json and fails if package.json and the lock file disagree.
+      # `npm install` could pick newer versions, so a run could differ from your computer.
+      - run: npm ci
+
+      # Creates the tables in the empty test database by running every file in db/migration, with the Flyway Docker image.
+      # `working-directory` is overridden because this step needs the repository root (the db folder is next to api).
+      #   --network host      the container can reach Postgres on localhost:5432
+      #   -v ...:/flyway/migration   puts the migration files inside the container (read only)
+      #   -locations=...      where Flyway looks for them (it also reads the sub folders)
+      - name: Run database migrations
+        working-directory: .
+        run: |
+          docker run --rm --network host \
+            -v "$PWD/db/migration:/flyway/migration:ro" \
+            flyway/flyway:13 \
+            -url=jdbc:postgresql://localhost:5432/ecomm_db_test \
+            -user=kishanpermand \
+            -locations=filesystem:/flyway/migration \
+            migrate
+
+      # Type errors fail the run.
+      - run: npm run typecheck
+
+      # All tests. The fake settings come from vitest.config.ts, so no secrets are needed in GitHub.
+      - run: npm test
+
+      # Checks that the production build compiles.
+      - run: npm run build
