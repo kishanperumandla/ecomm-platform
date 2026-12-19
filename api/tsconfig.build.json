@@ -1,0 +1,7 @@
+{
+  // The config used by `npm run build`: the same as tsconfig.json, but without the test files.
+  // `npm run typecheck` uses tsconfig.json, so test files are still type-checked there.
+  // IF THE EXCLUDE WERE MISSING: the production dist/ folder would contain compiled test files that are never used.
+  "extends": "./tsconfig.json",
+  "exclude": ["src/**/*.test.ts"]
+}

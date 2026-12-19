@@ -21,9 +21,8 @@ Newer than the "Done so far" list further down, which is the early history and i
 - Done: Stage 4 (auth with an HttpOnly cookie JWT, `requireAuth`, `requireRole`, rate limiters), Stage 5 (products CRUD with
   soft delete), product images (5.6) with real S3 and CloudFront (`media-storage.md`), and Stage 6 orders: create (one
   transaction, server-side prices, optional `Idempotency-Key`), list, get one, cancel (`orders.md`). `withTransaction` is in `api/src/db.ts`.
-- Next: Stage 7 (backend tests and CI). The order flow and the product image flow have only been checked with `curl`, so they
-  are the first things to cover. Optional before that: an admin side for orders.
-- Open items: set `trust proxy` before deploying behind a proxy; a cleanup job for `pending` images; no automated tests yet;
+- Stage 7 written (`testing.md`): Vitest and Supertest, the `ecomm_db_test` database, helpers in `src/test/factories.ts`, 93 tests in 10 files (ownership, order creation with rollback and idempotency, order validation, auth, error handler, pg and transport error mappers), oxlint and Prettier (`npm run lint`, `npm run format:check`), and the GitHub Actions workflow `.github/workflows/api.yml`. Still to do: open a pull request and read the first run of the workflow (it was written without being run), turn on branch protection for `main`, then tests for the products and product image routes. Optional: an admin side for orders.
+- Open items: set `trust proxy` before deploying behind a proxy; a cleanup job for `pending` images; no tests yet for the products and image routes;
   smaller hardening items listed in the earlier final check (redaction depth, `Cache-Control: no-store` on auth responses,
   register email enumeration via 409).
 - The owner writes the code themselves unless they say "implement". For the images work the assistant wrote the docs.
@@ -36,6 +35,7 @@ Newer than the "Done so far" list further down, which is the early history and i
 | `pg-error-handling-guide.md` | Postgres error mapping design, 20 scored scenarios, migration fixes S1-S10, confirmed decisions. |
 | `error-codes.md` | A table of every API error `code`. Add a row in the same commit as any new code. |
 | `media-storage.md` | Product image upload design: S3, presigned POST, CloudFront, the 3-request flow, known gaps. |
+| `testing.md` | How the automated tests work: Vitest and Supertest, the `ecomm_db_test` database, isolation rules, what is covered. |
 | `orders.md` | Orders design: server-side prices, transactions, stock rules, ownership, cancel, tests done, known gaps. |
 | `flyway.md` | How to create a timestamped migration file. |
 
