@@ -21,9 +21,8 @@ Newer than the "Done so far" list further down, which is the early history and i
 - Done: Stage 4 (auth with an HttpOnly cookie JWT, `requireAuth`, `requireRole`, rate limiters), Stage 5 (products CRUD with
   soft delete), product images (5.6) with real S3 and CloudFront (`media-storage.md`), and Stage 6 orders: create (one
   transaction, server-side prices, optional `Idempotency-Key`), list, get one, cancel (`orders.md`). `withTransaction` is in `api/src/db.ts`.
-- Stage 7 in progress (`testing.md`): Vitest and Supertest installed, test database `ecomm_db_test` and `resetDatabase()` done, 10 tests pass. Next: step 3, the ownership test (needs helpers that create a user and a login cookie without `/auth/register` and `/auth/login`, which are rate limited), then the other tests in roadmap 7.2, then GitHub Actions. The order flow and the product image flow have only been checked with `curl`, so they
-  are the first things to cover. Optional before that: an admin side for orders.
-- Open items: set `trust proxy` before deploying behind a proxy; a cleanup job for `pending` images; no automated tests yet;
+- Stage 7 written (`testing.md`): Vitest and Supertest, the `ecomm_db_test` database, helpers in `src/test/factories.ts`, 93 tests in 10 files (ownership, order creation with rollback and idempotency, order validation, auth, error handler, pg and transport error mappers), oxlint and Prettier (`npm run lint`, `npm run format:check`), and the GitHub Actions workflow `.github/workflows/api.yml`. Still to do: open a pull request and read the first run of the workflow (it was written without being run), turn on branch protection for `main`, then tests for the products and product image routes. Optional: an admin side for orders.
+- Open items: set `trust proxy` before deploying behind a proxy; a cleanup job for `pending` images; no tests yet for the products and image routes;
   smaller hardening items listed in the earlier final check (redaction depth, `Cache-Control: no-store` on auth responses,
   register email enumeration via 409).
 - The owner writes the code themselves unless they say "implement". For the images work the assistant wrote the docs.

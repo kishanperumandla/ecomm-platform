@@ -1,14 +1,23 @@
 # Testing
 
-How the automated tests of the API work. Written 2026-12-19 (Stage 7, steps 1 and 2).
+How the automated tests, the linter and the formatter of the API work. Written 2026-12-19 and updated after Stage 7, steps 1 to 10.
+Current result: 10 test files, 93 tests, all passing.
 
 ## Tools
 
 - **Vitest**: finds the files named `*.test.ts` under `api/src/`, runs the `it(...)` blocks and prints which passed or failed.
 - **Supertest**: sends HTTP requests to the Express `app` inside the test process. `app.ts` only builds and exports the app, and
   `index.ts` is the file that calls `listen`, so tests need no port and do not clash with the dev server on port 3003.
-- Commands (from `api/`): `npm test` (run once), `npm run test:watch` (run again on every save), `npm run typecheck` (also checks the
-  test files). `npm run build` uses `tsconfig.build.json`, which leaves test files out of `dist/`.
+- **oxlint**: the linter. It reports likely mistakes. Settings are in `api/.oxlintrc.json`.
+- **Prettier**: the formatter. Settings are in `api/.prettierrc.json` (`printWidth` 120).
+- Commands (from `api/`):
+  - `npm test` runs the tests once. `npm run test:watch` runs them again on every save.
+  - `npm run typecheck` also checks the test files. `npm run build` uses `tsconfig.build.json`, which leaves test files out of `dist/`.
+  - `npm run lint` runs oxlint. `npm run format` rewrites `src/` in the agreed style. `npm run format:check` only reports (CI uses it).
+
+**Why oxlint and not ESLint:** `typescript-eslint` accepts TypeScript up to 6.0, and this project uses TypeScript 7, so `npm install`
+refuses it. oxlint does not depend on the `typescript` package. It does not use type information, so type errors are found by
+`npm run typecheck`, not by the linter. If `typescript-eslint` supports TypeScript 7 later, switching to ESLint is a small job.
 
 ## The test database
 
@@ -44,18 +53,77 @@ Rules that keep the development data safe:
   run one after another.
 - The database connection pool does not need to be closed by the tests; Vitest ends its worker processes when the tests finish.
 
-## What is covered so far
+## Helpers (`src/test/factories.ts`)
 
-- `src/app.test.ts`: unknown URL answers 404 `ROUTE_NOT_FOUND` with a `requestId` equal to the `X-Request-Id` header; a protected route
-  without a cookie answers 401 `NOT_AUTHENTICATED`; a broken JSON body answers 400 `INVALID_JSON`. No database is used.
-- `src/health.test.ts`: `/health` reports the database as up (proves the app connects to `ecomm_db_test`).
-- `src/test/database.test.ts`: the name guard and `resetDatabase()` (empty tables, ids restart at 1, migration history kept).
+- `createUser(email, role = "customer")` inserts a user with SQL and returns `{ id, email, role }`. The stored password hash is fake.
+- `cookieFor(user)` returns the value for the `Cookie` header, signed with the app's own `signToken`. Tests use it instead of
+  `POST /auth/login` because login is rate limited and bcrypt is slow.
+- `createProduct({ name, price, stock })` returns the product id.
+- `createOrder(userId, lines)` inserts an order and its lines with SQL. It does **not** change stock: create the product with the stock
+  the test wants to start from.
+- Set up data with the simplest means (SQL), not with the feature under test, so a test fails only for the reason it is about.
+
+## What is covered
+
+Integration tests (real HTTP requests, real test database):
+
+- `src/app.test.ts` (4 tests): unknown URL gives 404 `ROUTE_NOT_FOUND` with a `requestId` equal to the `X-Request-Id` header; a
+  protected route without a cookie gives 401 `NOT_AUTHENTICATED`; a broken JSON body gives 400 `INVALID_JSON`; a body over 100 kb gives
+  413 `PAYLOAD_TOO_LARGE`.
+- `src/health.test.ts`: `/health` reports the database as up.
+- `src/test/database.test.ts`: the name guard and `resetDatabase()`.
+- `src/modules/orders/order.ownership.test.ts` (6 tests): another customer and an admin get 404 `ORDER_NOT_FOUND` for someone else's
+  order; lists show only the user's own orders; another customer cannot cancel, and the database is unchanged; the owner can read and
+  cancel (control tests) and the stock comes back.
+- `src/modules/orders/order.create.test.ts` (7 tests): total and stock after an order; **rollback** when the second product has too
+  little stock; hidden and unknown products give the same `PRODUCT_NOT_AVAILABLE`; a client price is ignored; two simultaneous orders
+  for the last item give one 201 and one 422; the same `Idempotency-Key` creates one order (200 with `Idempotent-Replayed`); the same
+  key for a different order gives `IDEMPOTENCY_KEY_REUSED`.
+- `src/modules/orders/order.validation.test.ts` (16 tests): bad bodies (no items, empty, over 20 items, quantity 0, 101, 1.5, -2,
+  missing, text `productId`, duplicate product), a bad `Idempotency-Key`, a bad order id, `limit` over 100, an unknown status filter; each
+  answers 400 and names the wrong field; no order is created.
+- `src/modules/auth/auth.test.ts` (12 tests): register creates a customer even if the body asks for `admin`, saves a bcrypt hash and
+  never returns it; duplicate email gives 409 `EMAIL_DUPLICATE`; different passwords give 400; login sets an HttpOnly cookie and puts no
+  token in the body; capital letters in the email work; a wrong password and an unknown email give identical answers; logout; `/auth/me`;
+  a cookie that is not a token and a token whose user was deleted give 401 `INVALID_TOKEN`; a customer on an admin route gets 403.
+
+Unit tests (no HTTP, no database):
+
+- `src/middlewares/error-handler/globalErrorHandler.test.ts` (12 tests): status, code and details for `AppError`, `ZodError`, body
+  parser errors and unexpected errors; a 500 never contains the real message; connection refused gives 503; `requestId` is always
+  present; log level (`error` for 500, `warn` for 401, `info` for other 4xx), logged once; no second answer when headers were sent.
+- `src/utils/pgErrors.test.ts` (18 tests): every named constraint, unknown constraints, foreign keys for create and delete, the class
+  fallback (22, 23), codes that must stay untranslated (23502, 42P01, 28P01), and that the database message never reaches the client.
+- `src/utils/transportErrors.test.ts` (11 tests): connection refused, pool timeout, dropped connection, SQLSTATE groups 08, 40, 53, 57
+  and 58 give 503; constraint errors and programming mistakes are not reported as outages.
+
+## Rules for writing new tests
+
+- Check the `code` of an error, not its `message`. The message may be reworded.
+- Put a control test next to every "must be refused" test (the allowed case), so the refusal cannot pass for the wrong reason.
+- After a change that must not happen (a refused cancel), also read the database, not only the HTTP answer.
+- Rate limiters keep counts in memory for the whole run of one test file. `POST /auth/register` allows 5 requests per 15 minutes,
+  and failed logins 10. `auth.test.ts` sends 3 and 3. Count before adding more, or create users with `createUser`.
+- Check that a new test can fail: break the code it protects for a moment and look at the failure. Note that the stock check exists
+  twice (the `AND stock_quantity >= $2` condition and the `products_stock_quantity_check` constraint), and both give
+  `INSUFFICIENT_STOCK`, so removing only one is not noticed by the tests.
+
+## GitHub Actions (`.github/workflows/api.yml`)
+
+Runs on every pull request into `main` and on every push to `main`. One job on `ubuntu-latest`, with a `postgres:18` service
+(user `kishanpermand`, database `ecomm_db_test`, `trust` login without password; the server exists only during the run). Steps:
+checkout, Node 24 with npm cache, `npm ci`, `npm run lint`, `npm run format:check`, Flyway 13 from the Docker image on the migration
+files, `npm run typecheck`, `npm test`, `npm run build`. The test settings come from `vitest.config.ts`, so no secrets are stored in GitHub.
+
+The values in the `postgres` service (user, database, no password) must match `DB_USERNAME`, `DB_NAME` and `DB_PASSWORD` in
+`vitest.config.ts`. **Not yet confirmed on GitHub:** the workflow was written without being able to run it. Open a pull request, read
+the first run, and fix what it shows. A red check blocks merging only after branch protection is turned on in the repository
+settings (require the `test` check on `main`).
 
 ## Not done yet
 
-- Tests with real data: ownership of orders (user A cannot read or cancel user B's order), stock rollback, simultaneous orders for the
-  last item, idempotency key, auth flows, validation, the error handler and the Postgres error mapper (see roadmap 7.2).
-- Rate limiters keep counts in memory, and the register route allows 5 requests per 15 minutes per IP address. Tests that need many
-  users should create them with SQL and a signed token, not through `/auth/register`.
-- GitHub Actions (roadmap 7.3), so that tests run on every pull request, including creating the test database and running Flyway there.
-- Lint and format (roadmap 7.4).
+- First real run of the workflow on GitHub, and branch protection on `main`.
+- Not covered by tests: the products routes (create, update, soft delete, list filters), the product image routes (they need S3 to be
+  replaced by a fake), `/auth/me` after the role of a user changes, and the global rate limiter.
+- Two empty files, `src/modules/user/user.controllers.ts` and `src/modules/user/user.routes.ts`, make `npm run lint` print two warnings.
+  Delete them or fill them.
