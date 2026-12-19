@@ -1,7 +1,7 @@
 # Testing
 
 How the automated tests, the linter and the formatter of the API work. Written 2026-12-19 and updated after Stage 7, steps 1 to 10.
-Current result: 11 test files, 117 tests, all passing.
+Current result: 12 test files, 131 tests, all passing.
 
 ## Tools
 
@@ -94,6 +94,12 @@ Integration tests (real HTTP requests, real test database):
   404), delete (the row stays with `is_available` false, 404 afterwards, unknown id gives 404); a customer gets 403 on all three admin
   routes and nothing changes; no cookie gives 401.
 
+- `src/modules/products/image.test.ts` (14 tests): the upload flow with a **fake S3** (see below). Upload ticket (key chosen by the server
+  inside `products/<id>/`, a `pending` row, type not allowed gives 400, unknown product gives 404, 8 images gives 409); confirm (a real
+  JPEG becomes `ready` and shows on the public product; file not uploaded gives 422 `IMAGE_NOT_UPLOADED`; a text file and a PNG declared
+  as JPEG give 422 `IMAGE_INVALID` and the file and row are removed; confirming twice is safe; second image gets position 1; an image
+  of another product gives 404); delete (row and file removed, 404 for an unknown image); a customer gets 403 on all three routes.
+
 Unit tests (no HTTP, no database):
 
 - `src/middlewares/error-handler/globalErrorHandler.test.ts` (12 tests): status, code and details for `AppError`, `ZodError`, body
@@ -103,6 +109,20 @@ Unit tests (no HTTP, no database):
   fallback (22, 23), codes that must stay untranslated (23502, 42P01, 28P01), and that the database message never reaches the client.
 - `src/utils/transportErrors.test.ts` (11 tests): connection refused, pool timeout, dropped connection, SQLSTATE groups 08, 40, 53, 57
   and 58 give 503; constraint errors and programming mistakes are not reported as outages.
+
+## Replacing S3 in tests (`src/test/fakeStorage.ts`)
+
+Tests must never call AWS. `fakeStorage.ts` exports the same function names as `src/integrations/storage/storage.ts`
+(`createUploadTicket`, `headObject`, `readFileStart`, `deleteObject`, `publicUrl`, `MAX_IMAGE_BYTES`) but keeps files in a `Map` called
+`fakeBucket`. A test file that touches images starts with:
+
+```ts
+vi.mock("../../integrations/storage/storage.js", () => import("../../test/fakeStorage.js"));
+```
+
+Vitest runs `vi.mock` before the imports, so the image service gets the fake, and the real S3 client is never created. `putFakeFile`
+acts like the browser sending the file to S3, and `fakeBucket.clear()` in `beforeEach` empties the bucket between tests. **If a function is
+added to `storage.ts`, add it to `fakeStorage.ts` too**, or the code that calls it fails in tests.
 
 ## Rules for writing new tests
 
@@ -130,7 +150,7 @@ settings (require the `test` check on `main`).
 ## Not done yet
 
 - First real run of the workflow on GitHub, and branch protection on `main`.
-- Not covered by tests: the product image routes (they need S3 to be replaced by a fake), `/auth/me` after the role of a user
-  changes, and the global rate limiter.
+- Not covered by tests: `/auth/me` after the role of a user changes, the global rate limiter, and the real S3 calls (the fake replaces
+  them, so a wrong setting for the real bucket is found only with a real upload, as in `media-storage.md`).
 - Two empty files, `src/modules/user/user.controllers.ts` and `src/modules/user/user.routes.ts`, make `npm run lint` print two warnings.
   Delete them or fill them.
