@@ -1,7 +1,8 @@
 # Testing
 
 How the automated tests, the linter and the formatter of the API work. Written 2026-12-19 and kept up to date through the end of Stage 7.
-Current result: 15 test files, 141 tests, all passing, also on GitHub Actions (pull request #3, merged).
+Current result: 16 test files, 143 tests, all passing (the first 141 also on GitHub Actions, pull request #3, merged). `npm run lint` prints
+no warnings.
 
 ## Tools
 
@@ -108,6 +109,8 @@ Integration tests (real HTTP requests, real test database):
   must stay in this order.**
 - `src/middlewares/rate-limit/generalRateLimit.test.ts` (2 tests): the 101st request gives 429; `/health` is still answered after that
   (it is registered before the limiter).
+- `src/middlewares/rate-limit/imageRateLimit.test.ts` (2 tests): the 31st image request of an admin gives 429; a customer still gets 403
+  afterwards, because `requireRole` runs before `imageUploadLimiter` in `image.routes.ts` (refused requests do not use up the allowance).
 
 Unit tests (no HTTP, no database):
 
@@ -182,6 +185,4 @@ commits that GitHub's `main` does not have, `git pull` will say "diverged"; do n
 - Watching branch protection block a red pull request (see the GitHub Actions section), and deciding whether the ruleset should also
   require a pull request before merging (it only requires the `test` check, and it blocks deletion and force pushes).
 - Not covered by tests: the real S3 calls (the fake replaces them, so a wrong setting for the real bucket is found only with a real
-  upload, as in `media-storage.md`), and the image upload limiter (30 requests) reaching its limit.
-- Two empty files, `src/modules/user/user.controllers.ts` and `src/modules/user/user.routes.ts`, make `npm run lint` print two warnings.
-  Delete them or fill them.
+  upload, as in `media-storage.md`).
