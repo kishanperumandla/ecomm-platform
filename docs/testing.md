@@ -1,7 +1,7 @@
 # Testing
 
 How the automated tests, the linter and the formatter of the API work. Written 2026-12-19 and updated after Stage 7, steps 1 to 10.
-Current result: 12 test files, 131 tests, all passing.
+Current result: 15 test files, 141 tests, all passing.
 
 ## Tools
 
@@ -100,6 +100,15 @@ Integration tests (real HTTP requests, real test database):
   as JPEG give 422 `IMAGE_INVALID` and the file and row are removed; confirming twice is safe; second image gets position 1; an image
   of another product gives 404); delete (row and file removed, 404 for an unknown image); a customer gets 403 on all three routes.
 
+- `src/modules/auth/session.test.ts` (5 tests): the app does not just believe the login token. The role is read from the database on every
+  request (a demoted admin gets 403 at once with the old token, a promoted customer gets access without a new login, `/auth/me` shows the
+  current role); a token signed with another secret and an expired token both give 401 `INVALID_TOKEN`.
+- `src/middlewares/rate-limit/authRateLimits.test.ts` (3 tests): 12 successful logins are fine (only failures count); the 11th failed login
+  gives 429 `RATE_LIMITED` even with the right password; the 6th register request gives 429. **The tests in this file share counters and
+  must stay in this order.**
+- `src/middlewares/rate-limit/generalRateLimit.test.ts` (2 tests): the 101st request gives 429; `/health` is still answered after that
+  (it is registered before the limiter).
+
 Unit tests (no HTTP, no database):
 
 - `src/middlewares/error-handler/globalErrorHandler.test.ts` (12 tests): status, code and details for `AppError`, `ZodError`, body
@@ -129,8 +138,11 @@ added to `storage.ts`, add it to `fakeStorage.ts` too**, or the code that calls 
 - Check the `code` of an error, not its `message`. The message may be reworded.
 - Put a control test next to every "must be refused" test (the allowed case), so the refusal cannot pass for the wrong reason.
 - After a change that must not happen (a refused cancel), also read the database, not only the HTTP answer.
-- Rate limiters keep counts in memory for the whole run of one test file. `POST /auth/register` allows 5 requests per 15 minutes,
-  and failed logins 10. `auth.test.ts` sends 3 and 3. Count before adding more, or create users with `createUser`.
+- Rate limiters keep counts in memory for the whole run of one test file, per IP address, and Supertest always comes from the same
+  address. `POST /auth/register` allows 5 requests per 15 minutes, failed logins 10, the image routes 30 (together), and every route
+  behind `generalLimiter` 100. `auth.test.ts` sends 3 register requests and 3 failed logins, and `image.test.ts` sends 25 image
+  requests. Count before adding more, or create users with `createUser`. A test that must reach a limit goes in its own file (see
+  `src/middlewares/rate-limit/`), because it blocks the address for the rest of that file.
 - Check that a new test can fail: break the code it protects for a moment and look at the failure. Note that the stock check exists
   twice (the `AND stock_quantity >= $2` condition and the `products_stock_quantity_check` constraint), and both give
   `INSUFFICIENT_STOCK`, so removing only one is not noticed by the tests.
@@ -150,7 +162,7 @@ settings (require the `test` check on `main`).
 ## Not done yet
 
 - First real run of the workflow on GitHub, and branch protection on `main`.
-- Not covered by tests: `/auth/me` after the role of a user changes, the global rate limiter, and the real S3 calls (the fake replaces
-  them, so a wrong setting for the real bucket is found only with a real upload, as in `media-storage.md`).
+- Not covered by tests: the real S3 calls (the fake replaces them, so a wrong setting for the real bucket is found only with a real
+  upload, as in `media-storage.md`), and the image upload limiter (30 requests) reaching its limit.
 - Two empty files, `src/modules/user/user.controllers.ts` and `src/modules/user/user.routes.ts`, make `npm run lint` print two warnings.
   Delete them or fill them.
