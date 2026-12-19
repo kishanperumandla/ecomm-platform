@@ -55,3 +55,16 @@ describe("a request body that is not valid JSON", () => {
     expect(response.body.code).toBe("INVALID_JSON");
   });
 });
+
+describe("a request body that is too large", () => {
+  it("answers 413 PAYLOAD_TOO_LARGE", async () => {
+    // The app accepts JSON bodies up to 100 kb (express.json({ limit: "100kb" })). This body is about 200 kb.
+    // "x".repeat(200_000) makes a text of 200 000 letters x. The email field is only the carrier for it.
+    const response = await request(app)
+      .post("/api/v1/auth/login")
+      .send({ email: "ana@example.test", password: "x".repeat(200_000) });
+
+    expect(response.status).toBe(413);
+    expect(response.body.code).toBe("PAYLOAD_TOO_LARGE");
+  });
+});
